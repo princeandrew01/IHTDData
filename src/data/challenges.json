@@ -527,7 +527,7 @@
         "requirement": 35000000,
         "rewardUnit": "Ultra Crit Chance",
         "reward": 10,
-        "icon": "_critChanceUltra.png",
+        "icon": "_critDmgUltra.png",
         "bgColor": "#770000",
         "borderColor": "#C80000"
       },

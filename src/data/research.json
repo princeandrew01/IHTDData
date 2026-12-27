@@ -44,7 +44,7 @@
         "maxLevel": 25,
         "baseCost": 15.0,
         "multCost": 4.0,
-        "icon": "_critChance2.png",
+        "icon": "_critDmg_2.png",
         "bgColor": "#994B00",
         "borderColor": "#FF8000"
       },
@@ -190,6 +190,32 @@
         "icon": "_dps.png",
         "bgColor": "#960000",
         "borderColor": "#FF0000"
+      },
+      {
+        "id": "damage_vii",
+        "name": "Damage VII",
+        "statKey": "damage",
+        "waveReq": 75000,
+        "statAmt": 125,
+        "maxLevel": 999999,
+        "baseCost": 2.4999998905058816e+24,
+        "multCost": 4.0,
+        "icon": "_dps.png",
+        "bgColor": "#960000",
+        "borderColor": "#FF0000"
+      },
+      {
+        "id": "divine_crit_chance",
+        "name": "Divine Crit Chance",
+        "statKey": "divine_crit_chance",
+        "waveReq": 70000,
+        "statAmt": 1,
+        "maxLevel": 10,
+        "baseCost": 7.500000103863209e+23,
+        "multCost": 8.0,
+        "icon": "_critDmg_divine.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000"
       }
     ],
     "Resources": [
@@ -230,7 +256,12 @@
         "multCost": 1.6,
         "icon": "_exp.png",
         "bgColor": "#0A6899",
-        "borderColor": "#19AFFF"
+        "borderColor": "#19AFFF",
+        "expGrowth": {
+          "base": 1.5,
+          "per": 10000,
+          "max": 0.5
+        }
       },
       {
         "id": "kill_gold_ii",
@@ -400,6 +431,19 @@
         "icon": "_exp.png",
         "bgColor": "#0A689A",
         "borderColor": "#1395D9"
+      },
+      {
+        "id": "prestige_power_vi",
+        "name": "Prestige Power VI",
+        "statKey": "prestige_power",
+        "waveReq": 65000,
+        "statAmt": 125,
+        "maxLevel": 999999,
+        "baseCost": 7.499999833647231e+22,
+        "multCost": 4.0,
+        "icon": "_planet.png",
+        "bgColor": "#6E00A2",
+        "borderColor": "#AF00FF"
       }
     ],
     "Ultra Bosses": [
@@ -562,5 +606,11 @@
         "borderColor": "#004080"
       }
     ]
+  },
+  "groupIcons": {
+    "Combat": "_heroes.png",
+    "Resources": "_chest.png",
+    "Ultra Bosses": "_bosses.png",
+    "Progress": "_task.png"
   }
 }

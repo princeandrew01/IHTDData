@@ -1,4 +1,5 @@
 import { useMemo, useState, useTransition } from "react";
+import { ActionBar } from "../components/ActionBar.jsx";
 
 function getHomeSections(colors, isAdmin) {
   const sections = [
@@ -6,12 +7,12 @@ function getHomeSections(colors, isAdmin) {
       group: "Upgrades",
       color: "#4a9eff",
       items: [
-        { key: "research", label: "Research", icon: "_energy.png", desc: "Prestige power upgrades" },
+        { key: "research", label: "Research", icon: "_energy.png", desc: "Energy upgrades" },
         { key: "spells", label: "Spells", icon: "_energy.png", desc: "Spell levels and energy costs" },
         { key: "runes", label: "Runes", icon: "_rune_2.png", desc: "Rune bonuses" },
         { key: "gems", label: "Gems", icon: "_gem_2.png", desc: "Gem upgrades" },
-        { key: "powerups", label: "Power Ups", icon: "_prestigePower.png", desc: "Power up levels" },
-        { key: "tech", label: "Tech", icon: "_techPts_2.png", desc: "Tech tree upgrades" },
+        { key: "powerups", label: "Prestige", icon: "_prestigePower.png", desc: "Prestige power upgrades" },
+        { key: "tech", label: "Technology", icon: "_techPts_2.png", desc: "Tech tree upgrades" },
         { key: "tournament", label: "Tournament", icon: "_tournPts.png", desc: "Tournament upgrades" },
         { key: "tickets", label: "Tickets", icon: "_ticket.png", desc: "Weekly ticket upgrades" },
         { key: "ultimus", label: "Ultimus", icon: "token_red.png", desc: "Ultimus upgrades" },
@@ -22,10 +23,11 @@ function getHomeSections(colors, isAdmin) {
       group: "Hero Data",
       color: "#b47aff",
       items: [
-        { key: "allHeroes", label: "All Heroes", icon: "_heroHelm.png", desc: "Stats, skills and synergies" },
-        { key: "synergies", label: "Synergies", icon: "_synergy.png", desc: "Browse all synergy bonuses" },
-        { key: "milestones", label: "Milestones", icon: "_star 3610.png", desc: "Hero milestone rewards" },
-        { key: "rankExp", label: "Rank Exp", icon: "_killExp.png", desc: "Experience per rank level" },
+        { key: "allHeroes", label: "All Heroes", icon: "_heroHelm.png", desc: "Stats, skills, synergies and milestones" },
+        { key: "synergies", label: "Synergies", icon: "_synergy.png", desc: "Filter synergies by tier and bonus" },
+        { key: "milestones", label: "Milestones", icon: "_star 3610.png", desc: "Filter milestones by level and bonus" },
+        { key: "rankExp", label: "Rank Exp", icon: "_killExp.png", desc: "Experience per rank level, with ascensions" },
+        { key: "ascensionExp", label: "Ascension Exp", icon: "_killExp.png", desc: "Experience required per ascension" },
         { key: "attributes", label: "Attributes", icon: "_attributePoints_0.png", desc: "Personal and global attribute costs" },
         { key: "combatStyles", label: "Combat Styles", icon: "icon_scale.png", desc: "Combat style bonuses and rank requirements" },
         { key: "masteries", label: "Masteries", icon: "_mastery_2.png", desc: "Hero mastery bonuses and progression" },
@@ -90,9 +92,9 @@ function getHomeSections(colors, isAdmin) {
       items: [
         { key: "rankRequired", label: "Rank Required", icon: "_attributePoints_0.png", desc: "Min rank needed for your attribute levels" },
         { key: "enemyHp", label: "Enemy HP", icon: "_bosses.png", desc: "Enemy HP by wave with player reductions" },
-        { key: "heroGoldCost", label: "Hero Gold Cost", icon: "_gold.png", desc: "Gold cost to level a hero to a target rank" },
-        { key: "ultimusTokens", label: "Ultimus Tokens", icon: "ultimusBoss.png", desc: "Ultimus token income from all sources" },
-        { key: "runeCalc", label: "Rune", icon: "_rune_2.png", desc: "Rune upgrade cost and value calculator" },
+        { key: "heroGoldCost", label: "Hero Gold Cost", icon: "_gold.png", desc: "Gold cost to level up a hero" },
+        { key: "ultimusTokens", label: "Ultimus Tokens", icon: "ultimusBoss.png", desc: "Tokens from killing the Ultimus Boss" },
+        // { key: "runeCalc", label: "Rune", icon: "_rune_2.png", desc: "Rune upgrade cost and value calculator" },
       ],
     },
     {
@@ -114,8 +116,8 @@ const STORE_LINKS = [
   { label: "Discord", url: "https://discord.com/invite/vs3uJUsxVx", color: "#5865f2", icon: "discord-mark-blue.png", desc: "Join the community" },
 ];
 
-export function HomeView({ colors, getIconUrl, onNavigate, isMobile, isAdmin }) {
-  const homeSections = getHomeSections(colors, isAdmin);
+export function HomeView({ colors, getIconUrl, onNavigate, isMobile, isAdmin, hiddenGroups = [] }) {
+  const homeSections = getHomeSections(colors, isAdmin).filter((section) => !hiddenGroups.includes(section.group));
 
   return (
     <div>
@@ -124,9 +126,9 @@ export function HomeView({ colors, getIconUrl, onNavigate, isMobile, isAdmin }) 
           Idle Hero TD
         </div>
         <div style={{ fontSize: 16, fontWeight: 700, color: colors.text, marginBottom: 4 }}>Game Data Reference</div>
-        <div style={{ fontSize: 13, color: colors.muted, marginBottom: 20 }}>by Asingh · Twilkey · Datum47 · Game Version 16.03</div>
+        <div style={{ fontSize: 13, color: colors.muted, marginBottom: 20 }}>by Asingh · Game Version 17.11</div>
         <p style={{ fontSize: 14, color: colors.muted, lineHeight: 1.7, maxWidth: 560, margin: "0 auto 12px" }}>
-          A comprehensive reference tool for Idle Hero TD - covering upgrade costs, hero stats, synergies, milestones, mastery exp, map perks, tournament brackets, and battlepass exp. Use the sidebar to navigate between sections.
+          A comprehensive reference tool for Idle Hero TD - covering upgrade costs, hero stats, synergies, milestones, ascensions, mastery exp, enemy HP, map perks, tournament brackets, and battlepass exp. Use the sidebar to navigate between sections.
         </p>
         <p style={{ fontSize: 13, color: colors.muted, lineHeight: 1.6, maxWidth: 560, margin: "0 auto 24px", padding: "10px 16px", background: colors.header, borderRadius: 8, border: `1px solid ${colors.border}` }}>
           Found an error or something looks off? Please message <span style={{ color: colors.accent, fontWeight: 700 }}>Asingh</span> or any of the mods on the Discord server.
@@ -293,6 +295,7 @@ function battpassExpForLevel(lvl) {
   if (lvl > 75) base *= (1 + (lvl - 75) * 0.05);
   if (lvl > 100) base *= (1 + (lvl - 100) * 0.05);
   if (lvl > 125) base *= (1 + (lvl - 125) * 0.05);
+  if (lvl > 140) base *= (1 + (lvl - 140) * 0.05);
 
   return roundHalfUp(base);
 }
@@ -360,6 +363,10 @@ export function BattlepassExpView({ colors, fmt }) {
 
   return (
     <div>
+      <div style={{ marginBottom: 20, fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Battlepass Exp</div>
+
+      <ActionBar onApply={applyRange} onClear={() => { setStartInput("1"); setEndInput("150"); setRange({ start: 1, end: 150 }); }} />
+
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20, flexWrap: "wrap" }}>
         <span style={{ color: colors.muted, fontSize: 13 }}>From level</span>
         <input
@@ -375,13 +382,6 @@ export function BattlepassExpView({ colors, fmt }) {
           onKeyDown={handleKeyDown}
           style={inputStyle}
         />
-        <button onClick={applyRange} style={{
-          background: colors.accent, color: "#000", border: "none", borderRadius: 6,
-          padding: "6px 18px", cursor: "pointer", fontWeight: 700, fontSize: 13,
-          fontFamily: "inherit",
-        }}>
-          Apply
-        </button>
       </div>
       <div style={{ marginBottom: 16 }}>
         <div style={{ display: "inline-block", background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 8, padding: "10px 16px" }}>

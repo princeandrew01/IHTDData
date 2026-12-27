@@ -13,6 +13,8 @@ function useIsMobile() {
 import { heroesData, mapsData, getInitialMapSpotsById, mergeMapsWithSpots, normalizeMapSpots, parseMapSpotsByIdFromJsonText } from "./lib/gameData";
 import challengesData from "./data/challenges.json";
 import enemyHpData from "./data/enemy_hp.json";
+import { ActionBar } from "./components/ActionBar.jsx";
+import { MasterLeaguePanel } from "./views/MasterLeaguePanel.jsx";
 import researchData from "./data/research.json";
 import spellsData from "./data/spells.json";
 import powerupsData from "./data/powerups.json";
@@ -44,10 +46,11 @@ import {
 } from "./lib/loadoutSavedRepository";
 import { buildActiveLoadoutScope, buildComparableLoadoutScopePayload, createComparableLoadoutScopePayload, getLoadoutScopeDisplayName, LOADOUT_RECORD_SCOPE_FULL } from "./lib/loadoutScope";
 import { readMapLoadoutBuilderMode } from "./lib/mapLoadout";
-import { costAtLevel as getUpgradeCostAtLevel } from "./lib/statsLoadout";
+import { costAtLevel as getUpgradeCostAtLevel, specialTotalCost } from "./lib/statsLoadout";
+import { useMapPerkChallenges } from "./lib/mapPerkChallenges";
 import { getWeeklyBonusEvents, formatEventDate } from "./lib/weeklyBonusEvents";
 import { COMMUNITY_EVENT_ITEMS, COMMUNITY_EVENT_ANCHOR_MS, COMMUNITY_EVENT_ANCHOR_INDEX, COMMUNITY_EVENT_INTERVAL_MS } from "./lib/communityEvents";
-import { IMMORTAL_BOSS_ITEMS, IMMORTAL_BOSS_ANCHOR_MS as IMMORTAL_BOSS_ANCHOR_MS_LIB } from "./lib/immortalBossSchedule";
+import { IMMORTAL_BOSS_ITEMS, getLeagueRows, getImmortalBossEventsInRange, IMMORTAL_BOSS_ANCHOR_MS as IMMORTAL_BOSS_ANCHOR_MS_LIB } from "./lib/immortalBossSchedule";
 
 const loadSecondaryViews = () => import("./views/secondaryViews.jsx");
 const HomeView = lazy(() => loadSecondaryViews().then((module) => ({ default: module.HomeView })));
@@ -67,7 +70,7 @@ const loadCalculatorViews = () => import("./views/calculatorViews.jsx");
 const CombatStylesView = lazy(() => loadCalculatorViews().then((module) => ({ default: module.CombatStylesView })));
 const EnemyHpView = lazy(() => loadCalculatorViews().then((module) => ({ default: module.EnemyHpView })));
 const ResourceOptimizerView = lazy(() => loadCalculatorViews().then((module) => ({ default: module.ResourceOptimizerView })));
-const RuneCalcView = lazy(() => loadCalculatorViews().then((module) => ({ default: module.RuneCalcView })));
+// const RuneCalcView = lazy(() => loadCalculatorViews().then((module) => ({ default: module.RuneCalcView })));
 const loadAppDataViews = () => import("./views/appDataViews.jsx");
 const AllHeroesRoute = lazy(() => loadAppDataViews().then((module) => ({ default: module.AllHeroesRoute })));
 const AllSynergiesRoute = lazy(() => loadAppDataViews().then((module) => ({ default: module.AllSynergiesRoute })));
@@ -130,9 +133,7 @@ const REWARD_UNIT_SYMBOL = Object.fromEntries(
   Object.values(STAT_UNITS).map((value) => [value.label.toLowerCase(), value.unit])
 );
 const HERO_GOLD_COST_BASE_COST = heroesData.levelCostFormula.baseCost;
-const HERO_GOLD_COST_MILESTONE_LEVELS = new Set(
-  (heroesData.heroes ?? []).flatMap((hero) => (hero.milestones ?? []).map((milestone) => milestone.requirement))
-);
+const HERO_GOLD_COST_MILESTONE_LEVELS = new Set(heroesData.milestoneLevels ?? []);
 const HERO_GOLD_COST_SOURCES = [
   { key: "tickets", label: "Tickets", icon: "_ticket.png", statAmt: 0.5, maxLevel: 25 },
   { key: "runes", label: "Runes", icon: "_rune_2.png", statAmt: 0.5, maxLevel: 10 },
@@ -164,6 +165,7 @@ const NAV_GROUPS = [
       { key: "synergies", label: "Synergies", menuIcon: "_synergy.png", iconFilter: "invert(60%) sepia(100%) saturate(400%) hue-rotate(90deg) brightness(1.2)" },
       { key: "milestones", label: "Milestones", menuIcon: "_star 3610.png" },
       { key: "rankExp", label: "Rank Exp", menuIcon: "_killExp.png" },
+      { key: "ascensionExp", label: "Ascension Exp", menuIcon: "_killExp.png" },
       { key: "attributes", label: "Attributes", menuIcon: "_attributePoints_0.png" },
       { key: "combatStyles", label: "Combat Styles", menuIcon: "icon_scale.png" },
       { key: "masteries", label: "Masteries", menuIcon: "_mastery_2.png" },
@@ -230,7 +232,7 @@ const NAV_GROUPS = [
       { key: "enemyHp",       label: "Enemy HP",         menuIcon: "_bosses.png" },
       { key: "heroGoldCost",  label: "Hero Gold Cost",   menuIcon: "_gold.png" },
       { key: "ultimusTokens", label: "Ultimus Tokens",   menuIcon: "ultimusBoss.png" },
-      { key: "runeCalc",      label: "Rune",             menuIcon: "_rune_2.png" },
+      // { key: "runeCalc",      label: "Rune",             menuIcon: "_rune_2.png" },
     ],
   },
   {
@@ -240,6 +242,13 @@ const NAV_GROUPS = [
 ];
 
 const ADMIN_ROUTE_KEYS = new Set(["coordFinder"]);
+
+// Sections temporarily taken off the site until they work again. Empty this list to restore them.
+const HIDDEN_NAV_GROUPS = ["Loadout", "Simulator", "Admin"];
+const HIDDEN_ROUTE_KEYS = new Set(
+  NAV_GROUPS.filter((group) => HIDDEN_NAV_GROUPS.includes(group.label))
+    .flatMap((group) => group.items.flatMap((item) => [item.key, ...(item.children ?? []).map((child) => child.key)]))
+);
 
 function isLocalhostAdminHost() {
   const hostname = window.location.hostname.toLowerCase();
@@ -386,17 +395,38 @@ function rewardUnitSym(rewardUnit) {
 }
 
 function prestigeBreakpointMult(level, maxLevel) {
-  const bp1 = Math.ceil(maxLevel * 0.5);
-  const bp2 = Math.ceil(maxLevel * 0.8);
+  const bp1 = Math.round(maxLevel * 0.5);
+  const bp2 = Math.round(maxLevel * 0.8);
   return level >= bp2 ? 24 : level >= bp1 ? 3 : 1;
 }
 
+// Each level costs baseCost x level (x1.25 from half of max, x1.5 more from 80%), rounded down per level.
+function heroAttrTotalCost(baseCost, maxLevel, targetLevel) {
+  const bp1 = Math.round(maxLevel * 0.5);
+  const bp2 = Math.round(maxLevel * 0.8);
+  let total = 0;
+  for (let level = 1; level <= targetLevel; level += 1) {
+    total += Math.floor(baseCost * level * (level >= bp2 ? 1.875 : level >= bp1 ? 1.25 : 1));
+  }
+  return total;
+}
+
+// Some upgrades have a million levels, so each total is worked out once and kept.
+const totalCostCache = new WeakMap();
 function computeTotalCost(item, sectionFormula) {
+  if (!totalCostCache.has(item)) totalCostCache.set(item, sumTotalCost(item, sectionFormula));
+  return totalCostCache.get(item);
+}
+
+function sumTotalCost(item, sectionFormula) {
   const formula = item.costFormula ?? sectionFormula;
   const { baseCost, multiCost, maxLevel, stopCostIncreaseAt } = item;
 
   if (baseCost === undefined || maxLevel === undefined) return null;
   if (formula === "none") return null;
+
+  const special = specialTotalCost(item, sectionFormula);
+  if (special !== null) return special;
 
   if (formula === "spell") {
     let total = 0n;
@@ -408,10 +438,7 @@ function computeTotalCost(item, sectionFormula) {
   }
 
   if (formula === "hero_attr") {
-    const breakpointOne = Math.round(maxLevel * 0.5);
-    const breakpointTwo = Math.round(maxLevel * 0.8);
-    const sumRange = (start, end) => (end >= start ? ((end - start + 1) * (start + end)) / 2 : 0);
-    return Math.round(baseCost * sumRange(1, breakpointOne - 1) + 1.25 * baseCost * sumRange(breakpointOne, breakpointTwo - 1) + 1.875 * baseCost * sumRange(breakpointTwo, maxLevel));
+    return heroAttrTotalCost(baseCost, maxLevel, maxLevel);
   }
 
   const intInputs = Number.isInteger(baseCost) && (multiCost === undefined || Number.isInteger(multiCost));
@@ -683,27 +710,124 @@ function CostModal({ item, sectionFormula, onClose }) {
 // ─────────────────────────────────────────────
 // RANK EXP FORMULA  (replaces 6000-row sheet)
 // ─────────────────────────────────────────────
-function rankExpForLevel(lvl) {
+// Total EXP needed to reach rank `lvl` at a given ascension level (ported from the game's code).
+const ASCENSION_RANK = 5000;
+const ASCENSION_FACTOR_CAP = 25; // each ascension multiplies the last by 10, 11, ... up to 25
+const MAX_ASCENSION = 100;
+
+function ascensionMultiplier(ascension) {
+  let multiplier = 1;
+  for (let i = 0; i < ascension; i += 1) multiplier *= Math.min(10 + i, ASCENSION_FACTOR_CAP);
+  return multiplier;
+}
+
+function rankExpForLevel(lvl, ascension = 0) {
   let v = 1000 * Math.pow(lvl - 1, 3);
-  if (lvl > 2)    v *= (1 + lvl          * 0.05);
-  if (lvl > 100)  v *= (1 + (lvl - 100)  * 0.02);
-  if (lvl > 250)  v *= (1 + (lvl - 250)  * 0.01);
-  if (lvl > 400)  v *= (1 + (lvl - 400)  * 0.01);
-  if (lvl > 500)  v *= (1 + (lvl - 500)  * 0.01);
-  if (lvl > 1000) v *= (1 + (lvl - 1000) * 0.01);
-  if (lvl > 1500) v *= (1 + (lvl - 1500) * 0.02);
-  if (lvl > 2000) v *= (1 + (lvl - 2000) * 0.03);
-  if (lvl > 2500) v *= (1 + (lvl - 2500) * 0.05);
-  if (lvl > 3000) v *= (1 + (lvl - 3000) * 0.07);
-  if (lvl > 3500) v *= (1 + (lvl - 3500) * 0.10);
-  if (lvl > 4250) v *= (1 + (lvl - 4250) * 0.13);
-  if (lvl > 4500) v *= (1 + (lvl - 4500) * 0.15);
-  if (lvl > 4750) v *= (1 + (lvl - 4750) * 0.20);
+  if (ascension <= 0) {
+    if (lvl > 2)    v *= (1 + lvl          * 0.05);
+    if (lvl > 100)  v *= (1 + (lvl - 100)  * 0.02);
+    if (lvl > 250)  v *= (1 + (lvl - 250)  * 0.01);
+    if (lvl > 400)  v *= (1 + (lvl - 400)  * 0.01);
+    if (lvl > 500)  v *= (1 + (lvl - 500)  * 0.01);
+    if (lvl > 1000) v *= (1 + (lvl - 1000) * 0.01);
+    if (lvl > 1500) v *= (1 + (lvl - 1500) * 0.02);
+    if (lvl > 2000) v *= (1 + (lvl - 2000) * 0.03);
+    if (lvl > 2500) v *= (1 + (lvl - 2500) * 0.05);
+    if (lvl > 3000) v *= (1 + (lvl - 3000) * 0.07);
+    if (lvl > 3500) v *= (1 + (lvl - 3500) * 0.10);
+    if (lvl > 4250) v *= (1 + (lvl - 4250) * 0.13);
+    if (lvl > 4500) v *= (1 + (lvl - 4500) * 0.15);
+    if (lvl > 4750) v *= (1 + (lvl - 4750) * 0.20);
+  } else {
+    v = 8.9e40 * ascensionMultiplier(ascension) / Math.pow(ASCENSION_RANK, 3) * Math.pow(lvl - 1, 3);
+    if (lvl > 5000) v *= (1 + (lvl - 5000) * 0.25); // applied twice for ascended heroes, as in game
+  }
   if (lvl > 5000) v *= (1 + (lvl - 5000) * 0.25);
   if (lvl > 5250) v *= (1 + (lvl - 5250) * 0.30);
-  if (lvl > 5500) v *= (1 + (lvl - 5500) * 0.40);
-  if (lvl > 6000) v *= (1 + (lvl - 6000) * 0.50);
+  if (lvl > 5500) v *= (1 + (lvl - 5500) * 0.50);
+  if (lvl > 5750) v *= (1 + (lvl - 5750) * 0.75);
+  if (lvl > 6000) v *= (1 + (lvl - 6000) * 2.50);
   return Math.round(v);
+}
+
+function AscensionExpView() {
+  const fmt = useFmt();
+  const [startInput, setStartInput] = useState("0");
+  const [endInput, setEndInput] = useState("20");
+  const clamp = (value, fallback) => {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isNaN(parsed) ? fallback : Math.min(MAX_ASCENSION, Math.max(0, parsed));
+  };
+  const start = clamp(startInput, 0);
+  const end = Math.max(start, clamp(endInput, 20));
+  const rows = useMemo(() => {
+    let running = 0;
+    return Array.from({ length: end - start + 1 }, (_, index) => {
+      const level = start + index;
+      const toRank5000 = rankExpForLevel(ASCENSION_RANK, level);
+      running += toRank5000;
+      return {
+        level,
+        factor: level === 0 ? "—" : `×${Math.min(9 + level, ASCENSION_FACTOR_CAP)}`,
+        multiplier: level === 0 ? "—" : ascensionMultiplier(level),
+        toRank5000,
+        running,
+        points: (level * (level + 1)) / 2,
+      };
+    });
+  }, [start, end]);
+  const inputStyle = { background: "#0f2640", border: `1px solid ${colors.border}`, borderRadius: 6, color: colors.text, padding: "6px 10px", fontSize: 14, fontFamily: "inherit", width: 96, textAlign: "center", outline: "none" };
+  const labelStyle = { fontSize: 12, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" };
+  const cell = { padding: "8px 12px", textAlign: "right", borderBottom: `1px solid ${colors.border}` };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 20, display: "flex", alignItems: "center", gap: 12 }}>
+        <img src={getIconUrl("_killExp.png")} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+        <div>
+          <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Ascension Exp</div>
+          <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Experience required to reach rank 5000 at each ascension.</div>
+        </div>
+      </div>
+
+      <ActionBar onClear={() => { setStartInput("0"); setEndInput("20"); }} />
+
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        <span style={labelStyle}>Start Ascension</span>
+        <input type="number" min={0} max={MAX_ASCENSION} value={startInput} onChange={(event) => setStartInput(event.target.value)} style={inputStyle} />
+        <span style={labelStyle}>End Ascension</span>
+        <input type="number" min={0} max={MAX_ASCENSION} value={endInput} onChange={(event) => setEndInput(event.target.value)} style={inputStyle} />
+      </div>
+
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ display: "inline-block", background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 8, padding: "10px 16px" }}>
+          <div style={{ ...labelStyle, fontSize: 11, marginBottom: 4 }}>Total Exp (Ascensions {start}-{end})</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: colors.positive, fontFamily: "monospace" }}>{fmt(rows[rows.length - 1].running)}</div>
+        </div>
+      </div>
+
+      <div style={{ background: colors.header, border: `1px solid ${colors.border}`, borderRadius: 8, overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead>
+            <tr style={{ background: colors.panel }}>
+              {["Ascension", "New Factor", "Total Multiplier", "Exp To Rank 5000", "Total Exp So Far", "Points Earned"].map((label) => (
+                <th key={label} style={{ ...cell, color: colors.muted, fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase" }}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.level}>
+                {[row.level, row.factor, row.level === 0 ? row.multiplier : fmt(row.multiplier), fmt(row.toRank5000), fmt(row.running), row.points].map((value, index) => (
+                  <td key={index} style={{ ...cell, fontFamily: "monospace", color: colors.text }}>{value}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 function RankExpView() {
@@ -712,7 +836,8 @@ function RankExpView() {
   const [endInput, setEndInput] = useState("150");
   const [range, setRange] = useState({ start: 1, end: 150 });
   const [sortDir, setSortDir] = useState("asc");
-
+  const [ascensionInput, setAscensionInput] = useState("0");
+  const ascension = Math.min(100, Math.max(0, Number.parseInt(ascensionInput, 10) || 0));
   function clampLevel(value, fallback) {
     return Math.max(1, Number.parseInt(value, 10) || fallback);
   }
@@ -737,8 +862,8 @@ function RankExpView() {
     const nextRows = [];
 
     for (let level = range.start; level <= range.end; level += 1) {
-      const cumulative = rankExpForLevel(level);
-      const required = level === 1 ? cumulative : cumulative - rankExpForLevel(level - 1);
+      const cumulative = rankExpForLevel(level, ascension);
+      const required = level === 1 ? cumulative : cumulative - rankExpForLevel(level - 1, ascension);
       nextRows.push({ level, required, cumulative });
     }
 
@@ -746,7 +871,7 @@ function RankExpView() {
       rows: nextRows,
       totalExp: nextRows.reduce((sum, row) => sum + row.required, 0),
     };
-  }, [range]);
+  }, [range, ascension]);
 
   const displayRows = useMemo(() => {
     const nextRows = [...rows];
@@ -789,11 +914,16 @@ function RankExpView() {
         <img src={getIconUrl("_killExp.png")} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
         <div>
           <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Rank Exp</div>
-          <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Experience required for each rank level from the in-app formula.</div>
+          <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Experience required for each rank level, before and after ascending.</div>
         </div>
       </div>
 
+      <ActionBar onApply={applyRange} onClear={() => { setStartInput("1"); setEndInput("150"); setAscensionInput("0"); setRange({ start: 1, end: 150 }); }} />
+
+
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
+        <span style={{ fontSize: 12, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Ascension</span>
+        <input type="number" min={0} max={100} value={ascensionInput} onChange={(event) => setAscensionInput(event.target.value)} style={inputStyle} />
         <span style={{ fontSize: 12, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Levels</span>
         <input
           type="number"
@@ -814,22 +944,6 @@ function RankExpView() {
           onBlur={applyRange}
           style={inputStyle}
         />
-        <button
-          onClick={applyRange}
-          style={{
-            background: colors.accent,
-            color: "#000",
-            border: "none",
-            borderRadius: 6,
-            padding: "6px 18px",
-            cursor: "pointer",
-            fontWeight: 700,
-            fontSize: 13,
-            fontFamily: "inherit",
-          }}
-        >
-          Apply
-        </button>
       </div>
 
       <div style={{ marginBottom: 16 }}>
@@ -1181,20 +1295,7 @@ function getImmortalBossRotationSnapshot(now = Date.now()) {
 }
 
 function getImmortalBossLeagueEffects(rotationKey) {
-  if (rotationKey === "none") {
-    return [
-      { label: "Bronze", value: "No immunities" },
-      { label: "Silver / Gold", value: "No class penalty" },
-      { label: "Diamond", value: "No class disabled" },
-    ];
-  }
-
-  const classLabel = rotationKey.charAt(0).toUpperCase() + rotationKey.slice(1);
-  return [
-    { label: "Bronze", value: `${classLabel} heroes unaffected` },
-    { label: "Silver / Gold", value: `${classLabel} heroes deal -50% damage` },
-    { label: "Diamond", value: `${classLabel} heroes cannot attack` },
-  ];
+  return getLeagueRows(rotationKey).map(({ name, note, color }) => ({ label: name, value: note, color }));
 }
 
 function getCommunityEventSnapshot(now = Date.now()) {
@@ -1296,7 +1397,12 @@ function ImmortalBossRotationWidget({ isMobile, now }) {
   }
 
   const { isBossOpen, bossWindowEndsMs } = rotation;
-  const currentColor = isBossOpen ? rotation.currentItem.accentColor : rotation.nextItem.accentColor;
+  // Only the event that matters now: the open one, otherwise the next one.
+  const shown = isBossOpen ? rotation.currentItem : rotation.nextItem;
+  const timeLeft = isBossOpen ? Math.max(0, bossWindowEndsMs - now) : rotation.timeUntilNextChange;
+  const currentColor = shown.accentColor;
+  // The three events after the one shown above.
+  const upcoming = getImmortalBossEventsInRange(now, now + 28 * 86400000).filter((event) => event.endMs > now).slice(1, 4);
 
   return (
     <HeaderRotationPopover
@@ -1314,56 +1420,39 @@ function ImmortalBossRotationWidget({ isMobile, now }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gap: 10, marginBottom: 12 }}>
-        {immortalBossData.leagues.map((league) => (
-          <div key={league.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", padding: "8px 10px", borderRadius: 10, border: `1px solid ${league.color}55`, background: `${league.color}14` }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: league.color }}>{league.name}</span>
-            <span style={{ fontSize: 12, color: colors.text, textAlign: "right" }}>{league.id === 1 ? "No immunity" : league.id === 4 ? "Immune class disabled" : "Immune class -50% damage"}</span>
+      <div style={{ borderRadius: 12, border: `1px solid ${shown.accentColor}88`, background: `${shown.accentColor}18`, padding: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", marginBottom: 10 }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 800, color: shown.accentColor }}>{shown.label}</div>
+            <div style={{ fontSize: 11, color: colors.muted, marginTop: 2 }}>
+              {isBossOpen ? "Closes" : "Opens"} in {formatAstralCountdown(timeLeft)}
+            </div>
           </div>
-        ))}
+          <div style={{ flexShrink: 0, fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: shown.accentColor }}>
+            {isBossOpen ? "Open" : "Next"}
+          </div>
+        </div>
+
+        <div style={{ display: "grid", gap: 6 }}>
+          {getImmortalBossLeagueEffects(shown.key).map((effect, effectIndex) => (
+            <div key={effect.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", paddingTop: effectIndex === 0 ? 0 : 6, borderTop: effectIndex === 0 ? "none" : `1px solid ${colors.border}33` }}>
+              <span style={{ fontSize: 12, fontWeight: 800, color: effect.color }}>{effect.label}</span>
+              <span style={{ fontSize: 12, fontWeight: 800, color: effect.value.startsWith("No ") ? colors.positive : "#ffb08f", textAlign: "right" }}>{effect.value}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
-      <div style={{ display: "grid", gap: 12 }}>
-        {rotation.orderedEntries.map((entry) => {
-          const isOpenNow = entry.isActive && isBossOpen;
-          let timingLabel;
-          if (isOpenNow) {
-            timingLabel = `Closes in ${formatAstralCountdown(Math.max(0, bossWindowEndsMs - now))}`;
-          } else if (!entry.isActive) {
-            timingLabel = `Opens in ${formatAstralCountdown(entry.timeUntilActive)}`;
-          }
-
-          return (
-            <div
-              key={entry.item.key}
-              style={{
-                borderRadius: 12,
-                border: `1px solid ${isOpenNow ? `${entry.item.accentColor}88` : colors.border}`,
-                background: isOpenNow ? `${entry.item.accentColor}18` : "rgba(8, 17, 29, 0.18)",
-                padding: 12,
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", marginBottom: 10 }}>
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800, color: entry.item.accentColor }}>{entry.item.label}</div>
-                  {timingLabel && <div style={{ fontSize: 11, color: colors.muted, marginTop: 2 }}>{timingLabel}</div>}
-                </div>
-                <div style={{ flexShrink: 0, fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: isOpenNow ? entry.item.accentColor : colors.muted }}>
-                  {isOpenNow ? "Open" : entry.isActive ? "Last" : "Upcoming"}
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gap: 6 }}>
-                {getImmortalBossLeagueEffects(entry.item.key).map((effect, effectIndex) => (
-                  <div key={`${entry.item.key}-${effect.label}`} style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", paddingTop: effectIndex === 0 ? 0 : 6, borderTop: effectIndex === 0 ? "none" : `1px solid ${colors.border}33` }}>
-                    <span style={{ fontSize: 12, color: colors.muted }}>{effect.label}</span>
-                    <span style={{ fontSize: 12, fontWeight: 800, color: effect.value.includes("No") || effect.value.includes("unaffected") ? colors.positive : "#ffb08f", textAlign: "right" }}>{effect.value}</span>
-                  </div>
-                ))}
-              </div>
+      <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+        {upcoming.map((event) => (
+          <div key={event.instanceKey} style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start", borderRadius: 12, border: `1px solid ${colors.border}`, background: "rgba(8, 17, 29, 0.18)", padding: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 800, color: event.accentColor }}>{event.label}</div>
+              <div style={{ fontSize: 11, color: colors.muted, marginTop: 2 }}>{event.day} · opens in {formatAstralCountdown(event.startMs - now)}</div>
             </div>
-          );
-        })}
+            <div style={{ flexShrink: 0, fontSize: 10, fontWeight: 800, letterSpacing: "0.08em", textTransform: "uppercase", color: colors.muted }}>Upcoming</div>
+          </div>
+        ))}
       </div>
     </HeaderRotationPopover>
   );
@@ -2243,34 +2332,46 @@ function HeroGoldCostView() {
   });
 
   const [isLoading, setIsLoading] = useState(false);
+  const [useFree, setUseFree] = useState(Boolean(saved.useFree));
+  const [freeInput, setFreeInput] = useState(saved.free ?? "0");
 
   const [params, setParams] = useState(() => {
     const start = Math.max(1, parseInt(saved.start) || 1);
     const end   = Math.max(start + 1, Math.min(parseInt(saved.end) || 10000, 50000));
     const upgrades = Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, Math.min(Math.max(parseInt((saved.upgrades || {})[s.key]) || 0, 0), s.maxLevel)]));
-    return { start, end, milestoneOnly: saved.milestoneOnly === "true", upgrades };
+    const free = saved.useFree ? Math.max(0, parseInt(saved.free) || 0) : 0;
+    return { start, end, milestoneOnly: saved.milestoneOnly === "true", upgrades, free };
   });
 
   function clampUpg(val, max) { return Math.min(Math.max(parseInt(val) || 0, 0), max); }
   function setUpgInput(key, val) { setUpgInputs(prev => ({ ...prev, [key]: val })); }
 
-  function apply() {
+  function maxAll() {
+    const max = Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, String(s.maxLevel)]));
+    setUpgInputs(max);
+    apply(max);
+  }
+
+  function apply(levels = upgInputs) {
     const start = Math.max(1, parseInt(startInput) || 1);
     const end   = Math.max(start + 1, Math.min(parseInt(endInput) || 10000, 50000));
-    const upgrades = Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, clampUpg(upgInputs[s.key], s.maxLevel)]));
+    const upgrades = Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, clampUpg(levels[s.key], s.maxLevel)]));
     setStartInput(String(start));
     setEndInput(String(end));
     setUpgInputs(Object.fromEntries(Object.entries(upgrades).map(([k, v]) => [k, String(v)])));
-    const newParams = { start, end, milestoneOnly, upgrades };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ start: String(start), end: String(end), milestoneOnly: String(milestoneOnly), upgrades: Object.fromEntries(Object.entries(upgrades).map(([k, v]) => [k, String(v)])) }));
+    const free = Math.max(0, parseInt(freeInput) || 0);
+    setFreeInput(String(free));
+    const newParams = { start, end, milestoneOnly, upgrades, free: useFree ? free : 0 };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ useFree, free: String(free), start: String(start), end: String(end), milestoneOnly: String(milestoneOnly), upgrades: Object.fromEntries(Object.entries(upgrades).map(([k, v]) => [k, String(v)])) }));
     setIsLoading(true);
     setTimeout(() => { setParams(newParams); setIsLoading(false); }, 30);
   }
 
   function clearAll() {
     setStartInput("1"); setEndInput("10000"); setMilestoneOnly(false);
+    setUseFree(false); setFreeInput("0");
     setUpgInputs(Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, "0"])));
-    setParams({ start: 1, end: 10000, milestoneOnly: false, upgrades: Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, 0])) });
+    setParams({ start: 1, end: 10000, milestoneOnly: false, free: 0, upgrades: Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, 0])) });
     localStorage.removeItem(STORAGE_KEY);
   }
 
@@ -2278,20 +2379,15 @@ function HeroGoldCostView() {
 
   // Compute cost table using BigInt arithmetic
   const rows = useMemo(() => {
-    const { start, end, milestoneOnly, upgrades } = params;
-    // Original multiplier: 1.065 = 1065/1000
-    const origNum = 1065n, origDen = 1000n;
-    // Reduced multiplier via BigInt fractions.
-    // Each source contributes (1 - level * statAmt / 100) to the factor.
-    // statAmt is % per level (e.g. 0.5 means 0.5% per level).
-    // Using scale DSCALE=200: contribution = (200 - level * statAmt*2) / 200
-    // statAmt*2 is always an integer for statAmt in multiples of 0.5.
-    const DSCALE = 200n;
-    const contribs = HERO_GOLD_COST_SOURCES.map(s => BigInt(upgrades[s.key]) * BigInt(Math.round(s.statAmt * 2)));
-    const factorNum = contribs.reduce((prod, c) => prod * (DSCALE - c), 1n);
-    const factorDen = DSCALE ** BigInt(HERO_GOLD_COST_SOURCES.length);
-    const redNum = 1000n * factorDen + 65n * factorNum;
-    const redDen = 1000n * factorDen;
+    const { start, end, milestoneOnly, upgrades, free } = params;
+    // Cost growth is 1 + 0.065 x reduction factor, held in single precision as the game does.
+    const SCALE = 2 ** 23;
+    const growth = (factor) => BigInt(Math.fround(Math.fround(Math.fround(0.065) * factor) + 1) * SCALE);
+    const factor = HERO_GOLD_COST_SOURCES.reduce(
+      (product, s) => Math.fround(product * Math.fround(1 - Math.fround(upgrades[s.key] * Math.fround(s.statAmt / 100)))), 1
+    );
+    const origNum = growth(1), origDen = BigInt(SCALE);
+    const redNum = growth(factor), redDen = BigInt(SCALE);
 
     function nextCost(prev, multNum, multDen) {
       // round((prev + BASE_COST) * multNum / multDen)
@@ -2303,21 +2399,32 @@ function HeroGoldCostView() {
     let redCost  = BigInt(HERO_GOLD_COST_BASE_COST);
     let origCum  = 0n;
     let redCum   = 0n;
+    // Price paid to arrive at the current row's level. A hero starts at level 1, so level 1 is free.
+    let origPaid = 0n;
+    let redPaid  = 0n;
     const result = [];
 
     for (let lv = 1; lv <= end; lv++) {
       if (lv >= start && (!milestoneOnly || HERO_GOLD_COST_MILESTONE_LEVELS.has(lv))) {
-        result.push({ level: lv, origCost, origCum, redCost, redCum, isMilestone: HERO_GOLD_COST_MILESTONE_LEVELS.has(lv) });
+        result.push({ level: lv, origCost: origPaid, origCum, redCost: redPaid, redCum, isMilestone: HERO_GOLD_COST_MILESTONE_LEVELS.has(lv) });
       }
       origCum  += origCost;
-      redCum   += redCost;
+      origPaid  = origCost;
       origCost  = nextCost(origCost, origNum, origDen);
-      redCost   = nextCost(redCost,  redNum,  redDen);
+      // Free levels raise the hero's level without raising the price, so the bonus columns only
+      // move on once a level has to be paid for.
+      redPaid = 0n;
+      if (lv > free) {
+        redPaid  = redCost;
+        redCum  += redCost;
+        redCost  = nextCost(redCost, redNum, redDen);
+      }
     }
     return result;
   }, [params]);
 
   const hasReduction = HERO_GOLD_COST_SOURCES.some(s => (parseInt(upgInputs[s.key]) || 0) > 0);
+  const adjusted    = hasReduction || params.free > 0;
   const redFactor   = HERO_GOLD_COST_SOURCES.reduce((f, s) => f * (1 - (parseInt(upgInputs[s.key]) || 0) * s.statAmt / 100), 1);
 
   const smallInput = {
@@ -2339,6 +2446,10 @@ function HeroGoldCostView() {
         </div>
       </div>
 
+      <ActionBar onApply={apply} onMax={maxAll} onClear={clearAll}>
+        <span style={{ fontSize: 11, color: "#e0a020" }}>⚠ Large level ranges (e.g. 1–50,000) may take a moment to calculate.</span>
+      </ActionBar>
+
       {/* Input tile */}
       <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "14px 16px", marginBottom: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 20 }}>
@@ -2349,7 +2460,7 @@ function HeroGoldCostView() {
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <span style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>From</span>
-                <input type="number" min={1} max={9999} value={startInput} onChange={e => setStartInput(e.target.value)} onKeyDown={handleKeyDown}
+                <input type="number" min={1} max={49999} value={startInput} onChange={e => setStartInput(e.target.value)} onKeyDown={handleKeyDown}
                   style={{ ...smallInput, width: 80 }} />
               </div>
               <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
@@ -2372,12 +2483,6 @@ function HeroGoldCostView() {
           <div>
             <div style={{ fontWeight: 700, fontSize: 13, color: colors.text, marginBottom: 10, display: "flex", alignItems: "center" }}>
               Hero Level Cost Upgrades
-              <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-                <button onClick={() => setUpgInputs(Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, String(s.maxLevel)])))}
-                  style={{ background: colors.accent + "22", border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-                <button onClick={() => setUpgInputs(Object.fromEntries(HERO_GOLD_COST_SOURCES.map(s => [s.key, "0"])))}
-                  style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-              </div>
             </div>
             {HERO_GOLD_COST_SOURCES.map(s => {
               const val = parseInt(upgInputs[s.key]) || 0;
@@ -2399,6 +2504,19 @@ function HeroGoldCostView() {
                 </div>
               );
             })}
+            <div style={{ borderTop: `1px solid ${colors.border}44`, marginTop: 6, marginBottom: 6, paddingTop: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+                  <input type="checkbox" checked={useFree} onChange={e => setUseFree(e.target.checked)}
+                    style={{ width: 16, height: 16, cursor: "pointer", accentColor: colors.accent }} />
+                  <span style={{ fontSize: 12, color: colors.text }}>Free hero levels gained</span>
+                </label>
+                {useFree && (
+                  <input type="number" min={0} value={freeInput} onChange={e => setFreeInput(e.target.value)} onKeyDown={handleKeyDown}
+                    style={{ ...smallInput, width: 90 }} />
+                )}
+              </div>
+            </div>
             <div style={{ borderTop: `1px solid ${colors.border}44`, marginTop: 6, paddingTop: 6 }}>
               <span style={{ fontSize: 12, color: colors.muted }}>Total reduction: </span>
               <span style={{ fontSize: 13, fontWeight: 700, color: hasReduction ? colors.positive : colors.muted }}>
@@ -2408,12 +2526,6 @@ function HeroGoldCostView() {
           </div>
         </div>
 
-        {/* Apply + Clear */}
-        <div style={{ display: "flex", gap: 10, marginTop: 14, paddingTop: 12, borderTop: `1px solid ${colors.border}`, alignItems: "center", flexWrap: "wrap" }}>
-          <button onClick={apply} style={{ background: colors.accent, color: "#000", border: "none", borderRadius: 6, padding: "8px 24px", cursor: "pointer", fontWeight: 700, fontSize: 13, fontFamily: "inherit" }}>Apply</button>
-          <button onClick={clearAll} style={{ background: "transparent", color: colors.muted, border: `1px solid ${colors.border}`, borderRadius: 6, padding: "8px 18px", cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "inherit" }}>Clear</button>
-          <span style={{ fontSize: 11, color: "#e0a020", marginLeft: 4 }}>⚠ Large level ranges (e.g. 1–50,000) may take a moment to calculate.</span>
-        </div>
       </div>
 
       {/* Loading overlay */}
@@ -2428,7 +2540,7 @@ function HeroGoldCostView() {
 
       {/* Row count */}
       <div style={{ fontSize: 12, color: colors.muted, marginBottom: 8 }}>
-        Showing {rows.length} level{rows.length !== 1 ? "s" : ""} · Levels {params.start}–{params.end}
+        Showing {rows.length} level{rows.length !== 1 ? "s" : ""} · Levels {params.start}–{params.end}{params.free > 0 ? ` · "Yours" columns count ${params.free.toLocaleString()} free levels` : ""}
       </div>
 
       {/* Table */}
@@ -2437,17 +2549,17 @@ function HeroGoldCostView() {
           <thead>
             <tr style={{ background: colors.header }}>
               <th style={{ padding: "8px 12px", textAlign: "left",  color: colors.muted,     fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Level</th>
-              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.gold,       fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cost</th>
-              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.gold,       fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cumulative</th>
-              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.positive,   fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cost (Reduced)</th>
-              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.positive,   fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cumulative (Reduced)</th>
+              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.gold,       fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cost To Reach Level</th>
+              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.gold,       fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Total To Reach</th>
+              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.positive,   fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Cost To Reach (Yours)</th>
+              <th style={{ padding: "8px 12px", textAlign: "right", color: colors.positive,   fontWeight: 700, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.06em", borderBottom: `1px solid ${colors.border}`, whiteSpace: "nowrap" }}>Total To Reach (Yours)</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((row, i) => {
               const isEven     = i % 2 === 0;
               const highlight  = row.isMilestone && !params.milestoneOnly;
-              const sameValues = !hasReduction;
+              const sameValues = !adjusted;
               return (
                 <tr key={row.level} style={{ background: highlight ? colors.accent + "11" : (isEven ? "transparent" : colors.panel + "88") }}>
                   <td style={{ padding: "6px 12px", color: highlight ? colors.accent : colors.text, fontWeight: highlight ? 700 : 400, borderBottom: `1px solid ${colors.border}22`, whiteSpace: "nowrap" }}>
@@ -3117,17 +3229,7 @@ function AllMapsView() {
 // ─────────────────────────────────────────────
 function attrPointsForLevels(attr, targetLevel) {
   if (!targetLevel || targetLevel <= 0) return 0;
-  const ml  = attr.maxLevel ?? 999999;
-  const bp1 = Math.round(ml * 0.5);
-  const bp2 = Math.round(ml * 0.8);
-  const sumRange = (a, b) => b >= a ? (b - a + 1) * (a + b) / 2 : 0;
-  const e1 = Math.min(bp1 - 1, targetLevel);
-  const e2 = Math.min(bp2 - 1, targetLevel);
-  return Math.round(
-    attr.baseCost       * sumRange(1,    e1) +
-    1.25  * attr.baseCost * sumRange(bp1,  e2) +
-    1.875 * attr.baseCost * sumRange(bp2,  targetLevel)
-  );
+  return heroAttrTotalCost(attr.baseCost, attr.maxLevel ?? 999999, targetLevel);
 }
 
 function rankForPoints(points) {
@@ -3168,7 +3270,8 @@ function RankRequiredView() {
     }, 0);
   }, [allAttrs, levels]);
 
-  const minRank    = rankForPoints(totalPoints);
+  const unlockRank = allAttrs.reduce((highest, attr) => (parseInt(levels[attr.id]) > 0 ? Math.max(highest, attr.rankReq ?? 0) : highest), 0);
+  const minRank    = Math.max(rankForPoints(totalPoints), unlockRank);
   const rankExp    = rankExpForLevel(minRank);
   const hasInputs  = totalPoints > 0;
 
@@ -3201,6 +3304,16 @@ function RankRequiredView() {
         </div>
       </div>
 
+      <ActionBar
+        onMax={() => setLevels(prev => {
+          const next = { ...prev };
+          allAttrs.forEach(a => { if ((a.maxLevel ?? 999999) < 999999) next[a.id] = String(a.maxLevel); });
+          localStorage.setItem(RR_STORAGE_KEY, JSON.stringify(next));
+          return next;
+        })}
+        onClear={() => { setLevels(Object.fromEntries(allAttrs.map(a => [a.id, ""]))); localStorage.removeItem(RR_STORAGE_KEY); }}
+      />
+
       {/* Result bar */}
       <div style={{ marginBottom: 24, background: colors.panel, border: `1px solid ${hasInputs ? colors.accent : colors.border}`, borderRadius: 10, padding: "16px 20px", display: "flex", gap: 32, flexWrap: "wrap", alignItems: "center" }}>
         <div>
@@ -3214,21 +3327,6 @@ function RankRequiredView() {
         <div>
           <div style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>EXP to Reach Rank</div>
           <div style={{ fontSize: 22, fontWeight: 900, color: hasInputs ? colors.positive : colors.muted }}>{hasInputs ? fmt(rankExp) : "—"}</div>
-        </div>
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <button onClick={() => setLevels(prev => {
-            const next = { ...prev };
-            allAttrs.forEach(a => { if ((a.maxLevel ?? 999999) < 999999) next[a.id] = String(a.maxLevel); });
-            return next;
-          })} style={{ background: colors.accent + "22", border: `1px solid ${colors.accent}66`, borderRadius: 6, color: colors.accent, padding: "6px 14px", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700 }}>
-            Max All
-          </button>
-          {hasInputs && (
-            <button onClick={() => { const empty = Object.fromEntries(allAttrs.map(a => [a.id, ""])); setLevels(empty); localStorage.removeItem(RR_STORAGE_KEY); }}
-              style={{ background: "none", border: `1px solid ${colors.border}`, borderRadius: 6, color: colors.muted, padding: "6px 14px", cursor: "pointer", fontFamily: "inherit", fontSize: 13 }}>
-              Clear All
-            </button>
-          )}
         </div>
       </div>
 
@@ -3328,6 +3426,9 @@ function UltimusTokensView() {
   const [chalChecked,   setChalChecked]   = useState(saved.chal === "true");
   const [iconChecked,   setIconChecked]   = useState(saved.icon === "true");
   const [bgChecked,     setBgChecked]     = useState(saved.bg   === "true");
+  const [supremeChecked, setSupremeChecked] = useState(saved.supreme === "true");
+  const [eventChecked,   setEventChecked]   = useState(saved.event === "true");
+  const challenges = useMapPerkChallenges();
   const [wpStacksInput, setWpStacksInput] = useState(saved.wpStacks ?? "0");
 
   const [params, setParams] = useState(() => ({
@@ -3338,6 +3439,7 @@ function UltimusTokensView() {
     gems:     Math.min(Math.max(0, parseInt(saved.gems)     || 0), 10),
     mastery:  Math.min(Math.max(0, parseInt(saved.mastery)  || 0), 5),
     chal: saved.chal === "true", icon: saved.icon === "true", bg: saved.bg === "true",
+    supreme: saved.supreme === "true", event: saved.event === "true",
     wpStacks: Math.min(Math.max(0, parseInt(saved.wpStacks) || 0), 1),
   }));
 
@@ -3366,14 +3468,28 @@ function UltimusTokensView() {
 
   function clamp(val, max) { return Math.min(Math.max(parseInt(val) || 0, 0), max); }
 
-  function apply() {
+  function maxAll() {
+    const levels = { prestige: "10", tech: "10", tourn: "10", gems: "10", mastery: "5", wpStacks: "1", chal: true, icon: true, bg: true, supreme: true };
+    setPrestigeInput(levels.prestige); setTechInput(levels.tech); setTournInput(levels.tourn);
+    setGemsInput(levels.gems); setMasteryInput(levels.mastery); setWpStacksInput(levels.wpStacks);
+    setChalChecked(true); setIconChecked(true); setBgChecked(true); setSupremeChecked(true);
+    challenges.setAll(true);
+    const wavePerk = Object.fromEntries(WAVE_PERK_EFFECT_SOURCES.map(s => [s.key, String(s.maxLevel)]));
+    setWpeLevels(wavePerk); localStorage.setItem("wavePerkEffectLevels", JSON.stringify(wavePerk));
+    if (mapSelection === "snow") updateSnowLevel(String(SNOW_FORT_WPE.maxLevel));
+    else if (mapSelection === "astral") updateAstralBossLevel("10");
+    apply(levels);
+  }
+
+  function apply(overrides = {}) {
+    const input = { prestige: prestigeInput, tech: techInput, tourn: tournInput, gems: gemsInput, mastery: masteryInput, wpStacks: wpStacksInput, chal: chalChecked, icon: iconChecked, bg: bgChecked, supreme: supremeChecked, event: eventChecked, ...overrides };
     const next = {
       wave:     Math.max(1, parseInt(waveInput) || 1),
-      prestige: clamp(prestigeInput, 10), tech:    clamp(techInput,     10),
-      tourn:    clamp(tournInput,    10), gems:    clamp(gemsInput,     10),
-      mastery:  clamp(masteryInput,  5),
-      chal: chalChecked, icon: iconChecked, bg: bgChecked,
-      wpStacks: clamp(wpStacksInput, 1),
+      prestige: clamp(input.prestige, 10), tech:    clamp(input.tech, 10),
+      tourn:    clamp(input.tourn, 10), gems:    clamp(input.gems, 10),
+      mastery:  clamp(input.mastery, 5),
+      chal: input.chal, icon: input.icon, bg: input.bg, supreme: input.supreme, event: input.event,
+      wpStacks: clamp(input.wpStacks, 1),
     };
     setWaveInput(String(next.wave));
     setPrestigeInput(String(next.prestige)); setTechInput(String(next.tech));
@@ -3384,6 +3500,7 @@ function UltimusTokensView() {
       wave: String(next.wave), prestige: String(next.prestige), tech: String(next.tech),
       tourn: String(next.tourn), gems: String(next.gems), mastery: String(next.mastery),
       chal: String(next.chal), icon: String(next.icon), bg: String(next.bg), wpStacks: String(next.wpStacks),
+      supreme: String(next.supreme), event: String(next.event),
       mapSel: mapSelection,
     }));
   }
@@ -3391,9 +3508,13 @@ function UltimusTokensView() {
   function clear() {
     setWaveInput("10000"); setPrestigeInput("0"); setTechInput("0"); setTournInput("0");
     setGemsInput("0"); setMasteryInput("0"); setChalChecked(false); setIconChecked(false);
-    setBgChecked(false); setWpStacksInput("0");
-    setParams({ wave: 10000, prestige: 0, tech: 0, tourn: 0, gems: 0, mastery: 0, chal: false, icon: false, bg: false, wpStacks: 0 });
+    setBgChecked(false); setWpStacksInput("0"); setSupremeChecked(false); setEventChecked(false);
+    challenges.setAll(false);
+    setParams({ wave: 10000, prestige: 0, tech: 0, tourn: 0, gems: 0, mastery: 0, chal: false, icon: false, bg: false, supreme: false, event: false, wpStacks: 0 });
     localStorage.removeItem(STORAGE_KEY);
+    const wavePerk = Object.fromEntries(WAVE_PERK_EFFECT_SOURCES.map(s => [s.key, ""]));
+    setWpeLevels(wavePerk); localStorage.setItem("wavePerkEffectLevels", JSON.stringify(wavePerk));
+    updateSnowLevel("");
   }
 
   function handleKeyDown(e) { if (e.key === "Enter") apply(); }
@@ -3402,11 +3523,11 @@ function UltimusTokensView() {
     const mapPerkMult = MAP_PERK_UPGRADE_SOURCES.reduce((acc, upg) => {
       const lv = Math.min(Math.max(0, parseInt(mpLevels[upg.id]) || 0), upg.maxLevel);
       return acc * (1 + upg.statAmt * lv / 100);
-    }, 1);
+    }, 1) * challenges.multiplier;
     const snLv = Math.min(Math.max(0, parseInt(snowLevel) || 0), SNOW_FORT_WPE.maxLevel);
     const snowBonus = mapSelection === "snow" && snLv > 0 ? (SNOW_FORT_WPE.baseAmt + SNOW_FORT_WPE.statAmt * snLv) / 100 * mapPerkMult : 0;
     const astralBossLv = Math.min(Math.max(0, parseInt(astralBossLevel) || 0), 10);
-    const astralBonus = mapSelection === "astral" ? 0.10 * (1 + astralBossLv * 10 / 100) : 0;
+    const astralBonus = mapSelection === "astral" ? 0.10 * (1 + astralBossLv * 10 / 100) * mapPerkMult : 0;
     const wpeMult = WAVE_PERK_EFFECT_SOURCES.reduce((acc, s) => {
       const lv = Math.min(Math.max(0, parseInt(wpeLevels[s.key]) || 0), s.maxLevel);
       return acc * (1 + lv * s.statAmt / 100);
@@ -3422,11 +3543,13 @@ function UltimusTokensView() {
       (params.chal ? 1.25 : 1) *
       (params.icon ? 1.25 : 1) *
       (params.bg   ? 1.25 : 1) *
+      (params.supreme ? 1.25 : 1) *
+      (params.event ? 1.15 : 1) *
       (1 + 0.1 * params.wpStacks * wpeMult) *
       (1 + astralBonus);
 
-    return { baseTokens, mult, finalTokens: Math.round(baseTokens * mult), wpeMult, astralBonus };
-  }, [params, wpeLevels, snowLevel, mpLevels, mapSelection, astralBossLevel]);
+    return { baseTokens, mult, finalTokens: Math.round(baseTokens * mult), wpeMult, astralBonus, mapPerkMult };
+  }, [params, wpeLevels, snowLevel, mpLevels, mapSelection, astralBossLevel, challenges.multiplier]);
 
   const smallInput = {
     background: "#0f2640", border: `1px solid ${colors.border}`, borderRadius: 6,
@@ -3446,6 +3569,8 @@ function UltimusTokensView() {
     { key: "chal", checked: chalChecked, set: setChalChecked, label: "Challenge: Ultimus Kills",     icon: "_boss.png" },
     { key: "icon", checked: iconChecked, set: setIconChecked, label: "Leaderboard Icon (Tech 14)",   icon: "_star.png" },
     { key: "bg",   checked: bgChecked,   set: setBgChecked,   label: "Background: Kill Ultimus",     icon: "killsUltimus.png" },
+    { key: "supreme", checked: supremeChecked, set: setSupremeChecked, label: "Challenge: 500 Supreme Ultimus Kills", icon: "_boss.png" },
+    { key: "event", checked: eventChecked, set: setEventChecked, label: "Event: Ultra Boss Bonus", icon: "_clock.png", rate: 1.15 },
   ];
 
   return (
@@ -3458,6 +3583,8 @@ function UltimusTokensView() {
           <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Token rewards from killing the Ultimus Boss</div>
         </div>
       </div>
+
+      <ActionBar onApply={apply} onMax={maxAll} onClear={clear} />
 
       {/* Wave input */}
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
@@ -3477,12 +3604,6 @@ function UltimusTokensView() {
         <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
           <img src={getIconUrl("_token.png")} alt="" style={{ width: 16, height: 16, objectFit: "contain" }} />
           <span style={{ fontWeight: 700, fontSize: 13, color: colors.text }}>Token Multipliers</span>
-          <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-            <button onClick={() => { setPrestigeInput("10"); setTechInput("10"); setTournInput("10"); setGemsInput("10"); setMasteryInput("5"); setWpStacksInput("1"); setChalChecked(true); setIconChecked(true); setBgChecked(true); }}
-              style={{ background: colors.accent+"22", border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-            <button onClick={() => { setPrestigeInput("0"); setTechInput("0"); setTournInput("0"); setGemsInput("0"); setMasteryInput("0"); setWpStacksInput("0"); setChalChecked(false); setIconChecked(false); setBgChecked(false); }}
-              style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-          </div>
         </div>
 
         {/* Level upgrades */}
@@ -3527,13 +3648,13 @@ function UltimusTokensView() {
 
         {/* Checkbox multipliers */}
         <div style={{ borderTop: `1px solid ${colors.border}`, marginTop: 8, paddingTop: 10 }}>
-          {checkboxes.map(({ key, checked, set, label, icon }) => (
+          {checkboxes.map(({ key, checked, set, label, icon, rate = 1.25 }) => (
             <label key={key} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8, cursor: "pointer" }}>
               <img src={getIconUrl(icon)} alt="" style={{ width: 18, height: 18, objectFit: "contain", flexShrink: 0 }} />
               <span style={{ fontSize: 12, color: colors.muted, flex: 1 }}>{label}</span>
               <input type="checkbox" checked={checked} onChange={e => set(e.target.checked)} style={{ width: 16, height: 16, cursor: "pointer" }} />
               <span style={{ fontSize: 12, fontWeight: 700, color: checked ? colors.positive : colors.muted, minWidth: 40, textAlign: "right" }}>
-                {checked ? "×1.25" : "×1.00"}
+                {checked ? `×${rate.toFixed(2)}` : "×1.00"}
               </span>
             </label>
           ))}
@@ -3545,12 +3666,6 @@ function UltimusTokensView() {
         <div style={{ marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
           <img src={getIconUrl("flagSword.png")} alt="" style={{ width: 16, height: 16, objectFit: "contain" }} />
           <span style={{ fontWeight: 700, fontSize: 13, color: colors.text }}>Wave Perk Effect Upgrades</span>
-          <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-            <button onClick={() => { const next = Object.fromEntries(WAVE_PERK_EFFECT_SOURCES.map(s => [s.key, String(s.maxLevel)])); setWpeLevels(next); localStorage.setItem("wavePerkEffectLevels", JSON.stringify(next)); if (mapSelection === "snow") updateSnowLevel(String(SNOW_FORT_WPE.maxLevel)); else if (mapSelection === "astral") updateAstralBossLevel("10"); }}
-              style={{ background: colors.accent+"22", border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-            <button onClick={() => { const next = Object.fromEntries(WAVE_PERK_EFFECT_SOURCES.map(s => [s.key, ""])); setWpeLevels(next); localStorage.setItem("wavePerkEffectLevels", JSON.stringify(next)); updateSnowLevel(""); }}
-              style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-          </div>
         </div>
         {WAVE_PERK_EFFECT_SOURCES.map(s => {
           const lv = parseInt(wpeLevels[s.key]) || 0;
@@ -3569,6 +3684,18 @@ function UltimusTokensView() {
             </div>
           );
         })}
+        {/* Map perk challenges */}
+        <div style={{ marginBottom: 10 }}>
+          <div style={{ fontSize: 11, color: colors.muted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.06em" }}>Map Perk Challenges</div>
+          {challenges.options.map((option) => (
+            <label key={option.key} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6, cursor: "pointer" }}>
+              <input type="checkbox" checked={option.checked} onChange={e => option.set(e.target.checked)} style={{ width: 14, height: 14, cursor: "pointer" }} />
+              <span style={{ fontSize: 12, color: colors.muted, flex: 1 }}>{option.label}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: option.checked ? colors.positive : colors.muted }}>+10%</span>
+            </label>
+          ))}
+        </div>
+
         {/* Map selection */}
         <div style={{ marginBottom: 10, paddingBottom: 8, borderBottom: `1px solid ${colors.border}44` }}>
           <div style={{ fontSize: 11, color: colors.muted, marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.06em" }}>Active Map</div>
@@ -3588,7 +3715,7 @@ function UltimusTokensView() {
           const inactive = mapSelection !== "snow";
           const over = snowLevel !== "" && parseInt(snowLevel) > SNOW_FORT_WPE.maxLevel;
           const snLv = Math.min(Math.max(0, parseInt(snowLevel) || 0), SNOW_FORT_WPE.maxLevel);
-          const snRaw = snLv > 0 ? (SNOW_FORT_WPE.baseAmt + SNOW_FORT_WPE.statAmt * snLv) / 100 * (MAP_PERK_UPGRADE_SOURCES.reduce((acc, upg) => acc * (1 + upg.statAmt * Math.min(Math.max(0, parseInt(mpLevels[upg.id]) || 0), upg.maxLevel) / 100), 1)) : 0;
+          const snRaw = snLv > 0 ? (SNOW_FORT_WPE.baseAmt + SNOW_FORT_WPE.statAmt * snLv) / 100 * result.mapPerkMult : 0;
           return (
             <div style={{ marginBottom: 7, opacity: inactive ? 0.4 : 1 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -3633,17 +3760,6 @@ function UltimusTokensView() {
       </div>
       </div>
 
-      {/* Apply / Clear */}
-      <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-        <button onClick={apply} style={{
-          background: colors.accent, color: "#000", border: "none", borderRadius: 6,
-          padding: "8px 24px", cursor: "pointer", fontWeight: 700, fontSize: 13, fontFamily: "inherit",
-        }}>Apply</button>
-        <button onClick={clear} style={{
-          background: "transparent", color: colors.muted, border: `1px solid ${colors.border}`, borderRadius: 6,
-          padding: "8px 18px", cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "inherit",
-        }}>Clear</button>
-      </div>
 
       {/* Result cards */}
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: 12 }}>
@@ -4280,6 +4396,8 @@ function ImmortalBracketsView() {
   const [gemsTourn, setGemsTourn] = useState("0");
   const [chalSyn,   setChalSyn]   = useState(false);
   const [iapActive, setIapActive] = useState(false);
+  const [commEvent, setCommEvent] = useState(false);
+  const [gemIcon,   setGemIcon]   = useState(false);
 
   const ticketMult = iapActive ? 2 : 1;
 
@@ -4287,6 +4405,8 @@ function ImmortalBracketsView() {
   const tournMult = (() => {
     let m = 1.0;
     if (chalSyn)   m *= 1.25;
+    if (commEvent) m *= 1.1;
+    if (gemIcon)   m *= 1.25;
     m *= (1 + (parseInt(supTech)   || 0) * 0.05);
     m *= (1 + (parseInt(gemsTourn) || 0) * 0.10);
     return m;
@@ -4294,7 +4414,7 @@ function ImmortalBracketsView() {
 
   // Per-rank trophies array (8 values, rank 1..8)
   const calcTrophies = useMemo(() => {
-    const tier = Math.max(1, parseInt(pvpTier) || 1);
+    const tier = Math.min(50, Math.max(1, parseInt(pvpTier) || 1));
     let maxT = Math.round(1000 * tier * tier * tournMult);
     let minT = Math.max(Math.round(1000 * (tier - 1) * (tier - 1) * tournMult), iapActive ? 200 : 100);
     if (iapActive) { maxT *= 2; minT *= 2; }
@@ -4324,6 +4444,11 @@ function ImmortalBracketsView() {
         </div>
       </div>
 
+      <ActionBar
+        onMax={() => { setSupTech("10"); setGemsTourn("10"); setChalSyn(true); setCommEvent(true); setGemIcon(true); setIapActive(true); }}
+        onClear={() => { setSupTech("0"); setGemsTourn("0"); setChalSyn(false); setCommEvent(false); setGemIcon(false); setIapActive(false); }}
+      />
+
       {/* Top two tiles */}
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 18 }}>
 
@@ -4331,20 +4456,14 @@ function ImmortalBracketsView() {
         <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 8, padding: "12px 16px" }}>
           <div style={{ display: "flex", alignItems: "center", marginBottom: 12 }}>
             <span style={{ fontSize: 13, fontWeight: 700, color: colors.text }}>Tournament Trophy Upgrades</span>
-            <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-              <button onClick={() => { setPvpTier(pvpTier); setSupTech("10"); setGemsTourn("10"); setChalSyn(true); setIapActive(true); }}
-                style={{ background: colors.accent + "22", border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-              <button onClick={() => { setSupTech("0"); setGemsTourn("0"); setChalSyn(false); setIapActive(false); }}
-                style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-            </div>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
             {/* PvP Tier */}
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <img src={getIconUrl("Icon_Trophy_0.png")} alt="" style={{ width: 18, height: 18, objectFit: "contain", flexShrink: 0 }} />
-              <span style={{ fontSize: 12, color: colors.muted, minWidth: 160 }}>Tournament Tier (1–35)</span>
-              <input type="number" min={1} max={35} value={pvpTier} onChange={e => setPvpTier(e.target.value)} style={{ ...inputSm, width: 68 }} />
+              <span style={{ fontSize: 12, color: colors.muted, minWidth: 160 }}>Tournament Tier (1–50)</span>
+              <input type="number" min={1} max={50} value={pvpTier} onChange={e => setPvpTier(e.target.value)} style={{ ...inputSm, width: 68 }} />
             </div>
 
             {/* Numeric upgrades */}
@@ -4370,6 +4489,8 @@ function ImmortalBracketsView() {
 
             {/* Checkboxes */}
             {[
+              { label: "Community Event Challenge",           sub: "×1.1 trophies",           val: commEvent, set: setCommEvent },
+              { label: "Player Icon: 25% Tournament Trophies", sub: "×1.25 trophies",         val: gemIcon,   set: setGemIcon   },
               { label: "Synergy Challenge",                   sub: "×1.25 trophies",          val: chalSyn,   set: setChalSyn   },
               { label: "2x Tickets and Trophies (Temp or Perm)", sub: "×2 tickets / trophies",          val: iapActive, set: setIapActive },
             ].map(cb => (
@@ -4484,6 +4605,7 @@ function ImmortalBracketsView() {
           );
         })}
       </div>
+      <MasterLeaguePanel colors={colors} tier={Math.min(50, Math.max(1, parseInt(pvpTier) || 1))} trophyMult={tournMult} ticketMult={ticketMult} />
     </div>
   );
 }
@@ -4941,7 +5063,8 @@ function WavePerkModal({ item, multiplier, onClose }) {
 // WAVE PERKS VIEW
 // ─────────────────────────────────────────────
 const WAVE_PERK_EFFECT_SOURCES = [
-  { key: "runes",      label: "Runes",      statAmt: 2,  maxLevel: 10, icon: "_rune_2.png"    },
+  { key: "runes",      label: "Runes I",    statAmt: 2,  maxLevel: 10, icon: "_rune_2.png"    },
+  { key: "runes2",     label: "Runes II",   statAmt: 2,  maxLevel: 10, icon: "_rune_2.png"    },
   { key: "mastery",    label: "Mastery",    statAmt: 5,  maxLevel: 5,  icon: "_mastery_2.png" },
   { key: "tickets",    label: "Tickets",    statAmt: 2,  maxLevel: 10, icon: "_ticket.png"    },
   { key: "tournament", label: "Tournament", statAmt: 2,  maxLevel: 10, icon: "_tournPts.png"  },
@@ -5210,6 +5333,13 @@ function LegacyWavePerksView() {
 // ─────────────────────────────────────────────
 // TECH TREE VIEW
 // ─────────────────────────────────────────────
+const RUNE_GROUP_COLORS = {
+  "Supreme I": { bg: "#7a2020", border: "#ff8080", text: "#ffc4c4" },
+  "Supreme II": { bg: "#5a1030", border: "#ff4d8d", text: "#ffb3cd" },
+  "Master I": { bg: "#3a1a5a", border: "#b47aff", text: "#d9bcff" },
+  "Master II": { bg: "#4a1458", border: "#e070ff", text: "#f2c2ff" },
+};
+
 function SheetView({ sectionData, onOpen }) {
   const fmt = useFmt();
   const groups = Object.entries(sectionData?.groups ?? {});
@@ -5223,15 +5353,17 @@ function SheetView({ sectionData, onOpen }) {
           ) : null}
           <div>
             <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>{sectionData.label}</div>
-            {sectionData.formulaNote ? <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>{sectionData.formulaNote}</div> : null}
           </div>
         </div>
       ) : null}
 
-      {groups.map(([groupName, items]) => (
+      {groups.map(([groupName, items]) => {
+        const rarity = sectionData.label === "Runes" ? RUNE_GROUP_COLORS[groupName] ?? RARITY_COLORS[groupName] : null;
+        return (
         <div key={groupName} style={{ marginBottom: 32 }}>
-          <div style={{ background: `linear-gradient(180deg, #3a6eb0 0%, ${colors.bannerBg} 100%)`, border: "1px solid #4a7ec0", borderRadius: 8, padding: "8px 20px", marginBottom: 14, textAlign: "center", boxShadow: "0 2px 8px rgba(0,0,0,0.4)" }}>
-            <span style={{ fontSize: 14, fontWeight: 800, color: colors.bannerText, letterSpacing: "0.12em", textTransform: "uppercase", textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>{groupName}</span>
+          <div style={{ background: rarity ? rarity.bg : `linear-gradient(180deg, #3a6eb0 0%, ${colors.bannerBg} 100%)`, border: `1px solid ${rarity ? rarity.border : "#4a7ec0"}`, borderRadius: 8, padding: "8px 20px", marginBottom: 14, textAlign: "center", boxShadow: "0 2px 8px rgba(0,0,0,0.4)" }}>
+            {sectionData.groupIcons?.[groupName] && <img src={getIconUrl(sectionData.groupIcons[groupName])} alt="" style={{ width: 22, height: 22, objectFit: "contain", verticalAlign: "middle", marginRight: 8 }} />}
+            <span style={{ fontSize: 14, fontWeight: 800, color: rarity ? rarity.text : colors.bannerText, letterSpacing: "0.12em", textTransform: "uppercase", textShadow: "0 1px 4px rgba(0,0,0,0.6)", verticalAlign: "middle" }}>{groupName}</span>
           </div>
 
           <div className="card-grid">
@@ -5295,7 +5427,8 @@ function SheetView({ sectionData, onOpen }) {
             })}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -5963,6 +6096,7 @@ export default function App() {
   const [activeKey,    setActiveKey]    = useState(() => {
     const hash = window.location.hash.slice(1);
     const initialKey = hash || localStorage.getItem("activeKey") || "home";
+    if (initialKey === "runeCalc") return "home"; // hidden for now
     return initialKey === "loadoutBuilder" ? "loadoutBuilderPlacement" : initialKey;
   });
   const [modalItem,    setModalItem]    = useState(null);
@@ -6005,7 +6139,7 @@ export default function App() {
     [currentSavedLoadoutId, savedLoadouts]
   );
   const visibleNavGroups = useMemo(
-    () => NAV_GROUPS.filter((group) => group.label !== "Admin" || isLocalAdmin),
+    () => NAV_GROUPS.filter((group) => !HIDDEN_NAV_GROUPS.includes(group.label) && (group.label !== "Admin" || isLocalAdmin)),
     [isLocalAdmin]
   );
   const workingLoadoutComparable = useMemo(
@@ -6092,7 +6226,7 @@ export default function App() {
   }, [saveButtonMessage]);
 
   useEffect(() => {
-    if (ADMIN_ROUTE_KEYS.has(activeKey) && !isLocalAdmin) {
+    if (HIDDEN_ROUTE_KEYS.has(activeKey) || (ADMIN_ROUTE_KEYS.has(activeKey) && !isLocalAdmin)) {
       setActiveKey("home");
       localStorage.setItem("activeKey", "home");
     }
@@ -6320,7 +6454,7 @@ export default function App() {
         )}
   <div className="app-header-shell__brand" style={{ padding: "14px 0" }} onClick={() => navigate("home")}>
           <div style={{ fontSize: 17, fontWeight: 900, color: colors.accent, letterSpacing: "0.06em", textTransform: "uppercase", textShadow: "0 0 12px rgba(245,146,30,0.4)" }}>Idle Hero TD</div>
-          <div style={{ fontSize: 11, color: colors.muted, marginTop: 1, letterSpacing: "0.04em" }}>Game Data Reference · v15.04</div>
+          <div style={{ fontSize: 11, color: colors.muted, marginTop: 1, letterSpacing: "0.04em" }}>Game Data Reference · v17.11</div>
         </div>
         <div className="app-header-toolbar">
           <RotationEventsBar isMobile={isMobile} />
@@ -6396,6 +6530,7 @@ export default function App() {
             </Suspense>
           )}
           {activeKey === "rankExp"    && <RankExpView />}
+          {activeKey === "ascensionExp" && <AscensionExpView />}
           {activeKey === "attributes"   && <AttributesView />}
           {activeKey === "masteries" && (
             <Suspense fallback={lazyFallback}>
@@ -6425,6 +6560,7 @@ export default function App() {
                 getIconUrl={getIconUrl}
                 isMobile={isMobile}
                 isAdmin={isLocalAdmin}
+                hiddenGroups={HIDDEN_NAV_GROUPS}
                 onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }}
               />
             </Suspense>
@@ -6616,11 +6752,13 @@ export default function App() {
           )}
           {activeKey === "heroGoldCost" && <HeroGoldCostView />}
           {activeKey === "ultimusTokens" && <UltimusTokensView />}
+          {/* Rune Calculator, hidden for now
           {activeKey === "runeCalc" && (
             <Suspense fallback={lazyFallback}>
               <RuneCalcView colors={colors} fmt={fmt} getIconUrl={getIconUrl} isMobile={isMobile} />
             </Suspense>
           )}
+          */}
           {activeKey === "immortalBrackets" && <ImmortalBracketsView />}
         </div>
 

@@ -87,7 +87,7 @@
         "statKey": "crit_chance",
         "statAmt": 1,
         "maxLevel": 25,
-        "icon": "_critChance2.png",
+        "icon": "_critDmg_2.png",
         "bgColor": "#994B00",
         "borderColor": "#FF8000"
       },
@@ -243,7 +243,7 @@
         "statKey": "super_crit_chance",
         "statAmt": 1,
         "maxLevel": 10,
-        "icon": "_critChanceSuper.png",
+        "icon": "_critDmgSuper.png",
         "bgColor": "#843800",
         "borderColor": "#E16400"
       },
@@ -320,7 +320,7 @@
         "borderColor": "#7D64C8"
       }
     ],
-    "Supreme": [
+    "Supreme I": [
       {
         "id": "damage_v",
         "name": "Damage V",
@@ -403,7 +403,7 @@
       },
       {
         "id": "wave_perk_effect",
-        "name": "Wave Perk Effect",
+        "name": "Wave Perk Effect I",
         "statKey": "wave_perk_effect",
         "statAmt": 2,
         "maxLevel": 10,
@@ -413,7 +413,7 @@
       },
       {
         "id": "active_play_bonus_reward",
-        "name": "Active Play Bonus Reward",
+        "name": "Active Play Bonus Reward I",
         "statKey": "active_play_bonus_reward",
         "statAmt": 5,
         "maxLevel": 10,
@@ -422,79 +422,7 @@
         "borderColor": "#FF00FF"
       }
     ],
-    "Supreme II (Combat)": [
-      {
-        "id": "damage_vi",
-        "name": "Damage VI",
-        "statKey": "damage",
-        "statAmt": 150,
-        "maxLevel": 999999999,
-        "icon": "_dps.png",
-        "bgColor": "#960000",
-        "borderColor": "#FF0000"
-      },
-      {
-        "id": "ultra_crit_damage",
-        "name": "Ultra Crit Damage",
-        "statKey": "ultra_crit_damage",
-        "statAmt": 100,
-        "maxLevel": 25,
-        "icon": "_critDmgUltra.png",
-        "bgColor": "#770000",
-        "borderColor": "#C80000"
-      },
-      {
-        "id": "ultra_crit_chance",
-        "name": "Ultra Crit Chance",
-        "statKey": "ultra_crit_chance",
-        "statAmt": 5,
-        "maxLevel": 25,
-        "icon": "_critChanceUltra.png",
-        "bgColor": "#770000",
-        "borderColor": "#C80000"
-      },
-      {
-        "id": "progressive_rank_exp_ii",
-        "name": "Progressive Rank Exp II",
-        "statKey": "progressive_rank_exp",
-        "statAmt": 4,
-        "maxLevel": 999,
-        "icon": "_exp.png",
-        "bgColor": "#0B6B9F",
-        "borderColor": "#19AFFF"
-      },
-      {
-        "id": "ultra_exp_chance",
-        "name": "Ultra Exp Chance",
-        "statKey": "ultra_exp_chance",
-        "statAmt": 5,
-        "maxLevel": 25,
-        "icon": "_expUltra.png",
-        "bgColor": "#00517F",
-        "borderColor": "#008DD9"
-      }
-    ],
-    "Supreme II (Resource)": [
-      {
-        "id": "kill_gold_vi",
-        "name": "Kill Gold VI",
-        "statKey": "kill_gold",
-        "statAmt": 150,
-        "maxLevel": 999999999,
-        "icon": "_coin.png",
-        "bgColor": "#999900",
-        "borderColor": "#FFFF00"
-      },
-      {
-        "id": "ultra_gold_amount",
-        "name": "Ultra Gold Amount",
-        "statKey": "ultra_gold_amount",
-        "statAmt": 100,
-        "maxLevel": 25,
-        "icon": "_goldUltra.png",
-        "bgColor": "#848305",
-        "borderColor": "#DDDD10"
-      },
+    "Supreme II": [
       {
         "id": "ultra_gold_chance",
         "name": "Ultra Gold Chance",
@@ -516,17 +444,25 @@
         "borderColor": "#00FF00"
       },
       {
-        "id": "ultra_energy_chance",
-        "name": "Ultra Energy Chance",
-        "statKey": "ultra_energy_chance",
-        "statAmt": 5,
+        "id": "auto_upgrade_times",
+        "name": "Auto Upgrade Times I",
+        "statKey": "auto_upgrade_times",
+        "statAmt": 1,
         "maxLevel": 25,
-        "icon": "_energyUltra.png",
-        "bgColor": "#037D03",
-        "borderColor": "#09D109"
-      }
-    ],
-    "Supreme II (Progress)": [
+        "icon": "_skillCd.png",
+        "bgColor": "#009F9F",
+        "borderColor": "#00FFFF"
+      },
+      {
+        "id": "ultra_crit_damage",
+        "name": "Ultra Crit Damage",
+        "statKey": "ultra_crit_damage",
+        "statAmt": 100,
+        "maxLevel": 25,
+        "icon": "_critDmgUltra.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000"
+      },
       {
         "id": "prestige_power_iv",
         "name": "Prestige Power IV",
@@ -538,24 +474,44 @@
         "borderColor": "#AF00FF"
       },
       {
-        "id": "weekly_tickets",
-        "name": "Weekly Tickets",
-        "statKey": "weekly_tickets",
-        "statAmt": 2,
-        "maxLevel": 25,
-        "icon": "_mission.png",
-        "bgColor": "#952C2A",
-        "borderColor": "#FFD344"
+        "id": "damage_vi",
+        "name": "Damage VI",
+        "statKey": "damage",
+        "statAmt": 150,
+        "maxLevel": 999999999,
+        "icon": "_dps.png",
+        "bgColor": "#960000",
+        "borderColor": "#FF0000"
       },
       {
-        "id": "free_hero_level_chance",
-        "name": "Free Hero Level Chance",
-        "statKey": "free_hero_level_chance",
+        "id": "kill_gold_vi",
+        "name": "Kill Gold VI",
+        "statKey": "kill_gold",
+        "statAmt": 150,
+        "maxLevel": 999999999,
+        "icon": "_coin.png",
+        "bgColor": "#999900",
+        "borderColor": "#FFFF00"
+      },
+      {
+        "id": "ultra_crit_chance",
+        "name": "Ultra Crit Chance",
+        "statKey": "ultra_crit_chance",
         "statAmt": 5,
         "maxLevel": 25,
-        "icon": "_star.png",
-        "bgColor": "#969600",
-        "borderColor": "#FFFE00"
+        "icon": "_critDmgUltra.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000"
+      },
+      {
+        "id": "ultra_energy_chance",
+        "name": "Ultra Energy Chance",
+        "statKey": "ultra_energy_chance",
+        "statAmt": 5,
+        "maxLevel": 25,
+        "icon": "_energyUltra.png",
+        "bgColor": "#037D03",
+        "borderColor": "#09D109"
       },
       {
         "id": "enemy_hp_skip_chance",
@@ -568,14 +524,312 @@
         "borderColor": "#800000"
       },
       {
-        "id": "auto_upgrade_times",
-        "name": "Auto Upgrade Times",
+        "id": "progressive_rank_exp_ii",
+        "name": "Progressive Rank Exp II",
+        "statKey": "progressive_rank_exp",
+        "statAmt": 4,
+        "maxLevel": 999,
+        "icon": "_exp.png",
+        "bgColor": "#0B6B9F",
+        "borderColor": "#19AFFF"
+      },
+      {
+        "id": "weekly_tickets",
+        "name": "Weekly Tickets",
+        "statKey": "weekly_tickets",
+        "statAmt": 2,
+        "maxLevel": 25,
+        "icon": "_mission.png",
+        "bgColor": "#952C2A",
+        "borderColor": "#FFD344"
+      },
+      {
+        "id": "ultra_exp_chance",
+        "name": "Ultra Exp Chance",
+        "statKey": "ultra_exp_chance",
+        "statAmt": 5,
+        "maxLevel": 25,
+        "icon": "_expUltra.png",
+        "bgColor": "#00517F",
+        "borderColor": "#008DD9"
+      },
+      {
+        "id": "ultra_gold_amount",
+        "name": "Ultra Gold Amount",
+        "statKey": "ultra_gold_amount",
+        "statAmt": 100,
+        "maxLevel": 25,
+        "icon": "_goldUltra.png",
+        "bgColor": "#848305",
+        "borderColor": "#DDDD10"
+      },
+      {
+        "id": "free_hero_level_chance",
+        "name": "Free Hero Level Chance I",
+        "statKey": "free_hero_level_chance",
+        "statAmt": 5,
+        "maxLevel": 25,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00"
+      }
+    ],
+    "Master I": [
+      {
+        "id": "astral_map_perks",
+        "name": "Astral Map Perks",
+        "statKey": "astral_map_perks",
+        "statAmt": 2,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00",
+        "maxLevel": 15
+      },
+      {
+        "id": "energy_income_iv",
+        "name": "Energy Income IV",
+        "statKey": "energy_income",
+        "statAmt": 4,
+        "icon": "_energy2.png",
+        "bgColor": "#00A300",
+        "borderColor": "#00FF00",
+        "maxLevel": 25
+      },
+      {
+        "id": "damage_progressive_i",
+        "name": "Damage (Progressive) I",
+        "statKey": "damage",
+        "statAmt": 250,
+        "statFormula": "arithmetic",
+        "icon": "_dps.png",
+        "bgColor": "#960000",
+        "borderColor": "#FF0000",
+        "maxLevel": 999
+      },
+      {
+        "id": "kill_gold_progressive_i",
+        "name": "Kill Gold (Progressive) I",
+        "statKey": "kill_gold",
+        "statAmt": 250,
+        "statFormula": "arithmetic",
+        "icon": "_coin.png",
+        "bgColor": "#999900",
+        "borderColor": "#FFFF00",
+        "maxLevel": 999
+      },
+      {
+        "id": "2x_tokens_chance",
+        "name": "2x Tokens Chance",
+        "statKey": "2x_tokens_chance",
+        "statAmt": 1,
+        "icon": "_token_2.png",
+        "bgColor": "#1A1A9B",
+        "borderColor": "#3232FF",
+        "maxLevel": 10
+      },
+      {
+        "id": "wave_perk_effect_ii",
+        "name": "Wave Perk Effect II",
+        "statKey": "wave_perk_effect",
+        "statAmt": 2,
+        "icon": "_archmage.png",
+        "bgColor": "#002249",
+        "borderColor": "#004080",
+        "maxLevel": 10
+      },
+      {
+        "id": "rank_exp_iii",
+        "name": "Rank Exp III",
+        "statKey": "rank_exp",
+        "statAmt": 5000,
+        "icon": "_exp.png",
+        "bgColor": "#0A6899",
+        "borderColor": "#19AFFF",
+        "maxLevel": 50
+      },
+      {
+        "id": "auto_upgrade_times_ii",
+        "name": "Auto Upgrade Times II",
         "statKey": "auto_upgrade_times",
         "statAmt": 1,
-        "maxLevel": 25,
-        "icon": "_skillCd.png",
+        "icon": null,
         "bgColor": "#009F9F",
-        "borderColor": "#00FFFF"
+        "borderColor": "#00FFFF",
+        "maxLevel": 25
+      },
+      {
+        "id": "mastery_point_chance",
+        "name": "Mastery Point Chance",
+        "statKey": "mastery_point_chance",
+        "statAmt": 2,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00",
+        "maxLevel": 25
+      },
+      {
+        "id": "prestige_power_v",
+        "name": "Prestige Power V",
+        "statKey": "prestige_power",
+        "statAmt": 100,
+        "icon": "_planet.png",
+        "bgColor": "#6E00A2",
+        "borderColor": "#AF00FF",
+        "maxLevel": 999999999
+      }
+    ],
+    "Master II": [
+      {
+        "id": "max_game_speed",
+        "name": "Max Game Speed",
+        "statKey": "max_game_speed",
+        "statAmt": 2,
+        "icon": "_gameSpeed.png",
+        "bgColor": "#4B994B",
+        "borderColor": "#80FF80",
+        "maxLevel": 25
+      },
+      {
+        "id": "active_play_bonus_reward_ii",
+        "name": "Active Play Bonus Reward II",
+        "statKey": "active_play_bonus_reward",
+        "statAmt": 1,
+        "icon": "_chest1.png",
+        "bgColor": "#9F009F",
+        "borderColor": "#FF00FF",
+        "maxLevel": 10
+      },
+      {
+        "id": "damage_progressive_ii",
+        "name": "Damage (Progressive) II",
+        "statKey": "damage",
+        "statAmt": 500,
+        "statFormula": "arithmetic",
+        "icon": "_dps.png",
+        "bgColor": "#960000",
+        "borderColor": "#FF0000",
+        "maxLevel": 999
+      },
+      {
+        "id": "prestige_power_vi",
+        "name": "Prestige Power VI",
+        "statKey": "prestige_power",
+        "statAmt": 125,
+        "icon": "_planet.png",
+        "bgColor": "#6E00A2",
+        "borderColor": "#AF00FF",
+        "maxLevel": 999999999
+      },
+      {
+        "id": "intro_skip",
+        "name": "Intro Skip",
+        "statKey": "intro_skip",
+        "statAmt": 1,
+        "icon": "_gameSpeedHud.png",
+        "bgColor": "#69009C",
+        "borderColor": "#AF00FF",
+        "maxLevel": 10
+      },
+      {
+        "id": "kill_gold_progressive_ii",
+        "name": "Kill Gold (Progressive) II",
+        "statKey": "kill_gold",
+        "statAmt": 500,
+        "statFormula": "arithmetic",
+        "icon": "_coin.png",
+        "bgColor": "#999900",
+        "borderColor": "#FFFF00",
+        "maxLevel": 999
+      },
+      {
+        "id": "skill_power",
+        "name": "Skill Power (%)",
+        "statKey": "skill_power_pct",
+        "statAmt": 1,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00",
+        "maxLevel": 25
+      },
+      {
+        "id": "supreme_alien_chance",
+        "name": "Supreme Alien Chance",
+        "statKey": "supreme_alien_chance",
+        "statAmt": 1,
+        "icon": "_boss.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000",
+        "maxLevel": 5
+      },
+      {
+        "id": "mastery_skill_power",
+        "name": "Mastery Skill Power",
+        "statKey": "mastery_skill_power",
+        "statAmt": 1,
+        "icon": "_skillPower_2.png",
+        "bgColor": "#00A1A1",
+        "borderColor": "#00FFFF",
+        "maxLevel": 10
+      },
+      {
+        "id": "enemy_hp_scaling",
+        "name": "Enemy HP Scaling",
+        "statKey": "enemy_hp_scaling",
+        "statAmt": 5,
+        "icon": "_star.png",
+        "bgColor": "#490000",
+        "borderColor": "#800000",
+        "maxLevel": 10
+      },
+      {
+        "id": "free_hero_level_chance_ii",
+        "name": "Free Hero Level Chance II",
+        "statKey": "free_hero_level_chance",
+        "statAmt": 5,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00",
+        "maxLevel": 25
+      },
+      {
+        "id": "rank_exp",
+        "name": "Rank Exp (%)",
+        "statKey": "rank_exp_pct",
+        "statAmt": 2,
+        "icon": "_exp.png",
+        "bgColor": "#0A689A",
+        "borderColor": "#1395D9",
+        "maxLevel": 999
+      },
+      {
+        "id": "boss_rush_waves",
+        "name": "Boss Rush Waves",
+        "statKey": "boss_rush_waves",
+        "statAmt": 1,
+        "icon": "_gameSpeedHud.png",
+        "bgColor": "#107B10",
+        "borderColor": "#21C821",
+        "maxLevel": 10
+      },
+      {
+        "id": "mimic_boss_chance",
+        "name": "Mimic Boss Chance",
+        "statKey": "mimic_boss_chance",
+        "statAmt": 1,
+        "icon": "_chest.png",
+        "bgColor": "#490000",
+        "borderColor": "#800000",
+        "maxLevel": 25
+      },
+      {
+        "id": "energy_income_v",
+        "name": "Energy Income V",
+        "statKey": "energy_income",
+        "statAmt": 5,
+        "icon": "_energy2.png",
+        "bgColor": "#00A300",
+        "borderColor": "#00FF00",
+        "maxLevel": 50
       }
     ]
   }

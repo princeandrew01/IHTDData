@@ -29,7 +29,7 @@
         "statAmt": 1,
         "maxLevel": 15,
         "baseCost": 250,
-        "icon": "_critChanceSuper.png",
+        "icon": "_critDmgSuper.png",
         "bgColor": "#843800",
         "borderColor": "#E16400"
       },
@@ -56,6 +56,19 @@
         "icon": "_skillPower_2.png",
         "bgColor": "#009F9F",
         "borderColor": "#00DEE0"
+      },
+      {
+        "id": "damage_progressive",
+        "name": "Damage (Progressive)",
+        "statKey": "damage",
+        "waveReq": 20000,
+        "statAmt": 1000,
+        "maxLevel": 99,
+        "baseCost": 500,
+        "statFormula": "arithmetic",
+        "icon": "_dps.png",
+        "bgColor": "#960000",
+        "borderColor": "#FF0000"
       }
     ],
     "Resources": [
@@ -119,6 +132,31 @@
         "icon": "_trophy.png",
         "bgColor": "#956E12",
         "borderColor": "#F9BA26"
+      },
+      {
+        "id": "kill_gold_progressive",
+        "name": "Kill Gold (Progressive)",
+        "statKey": "kill_gold",
+        "waveReq": 20000,
+        "statAmt": 1000,
+        "maxLevel": 99,
+        "baseCost": 500,
+        "statFormula": "arithmetic",
+        "icon": "_coin.png",
+        "bgColor": "#999900",
+        "borderColor": "#FFFF00"
+      },
+      {
+        "id": "divine_exp_chance",
+        "name": "Divine Exp Chance",
+        "statKey": "divine_exp_chance",
+        "waveReq": 70000,
+        "statAmt": 1,
+        "maxLevel": 5,
+        "baseCost": 2500,
+        "icon": "_exp_divine.png",
+        "bgColor": "#00517F",
+        "borderColor": "#008DD9"
       }
     ],
     "Ultra Bosses": [
@@ -132,7 +170,12 @@
         "baseCost": 1000,
         "icon": "_rune2.png",
         "bgColor": "#473875",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "levelCosts": [
+          1000,
+          1500,
+          2000
+        ]
       },
       {
         "id": "exotic_alien_tech",
@@ -248,13 +291,19 @@
         "id": "offline_resource_types",
         "name": "Offline Resource Types",
         "statKey": "offline_resource_types",
-        "waveReq": 250,
+        "waveReq": 500,
         "statAmt": 0,
         "maxLevel": 4,
-        "baseCost": 500,
+        "baseCost": 150,
         "icon": "_chest.png",
         "bgColor": "#9F009F",
-        "borderColor": "#FF00FF"
+        "borderColor": "#FF00FF",
+        "levelCosts": [
+          150,
+          250,
+          1500,
+          3500
+        ]
       },
       {
         "id": "offline_rewards",
@@ -262,7 +311,7 @@
         "statKey": "offline_rewards",
         "waveReq": 250,
         "statAmt": 10,
-        "maxLevel": 10,
+        "maxLevel": 5,
         "baseCost": 500,
         "icon": "_moneyBag.png",
         "bgColor": "#9F009F",

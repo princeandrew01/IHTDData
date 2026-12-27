@@ -62,7 +62,7 @@
         "statAmt": 5,
         "maxStacks": 3,
         "rarity": "Common",
-        "icon": "_critChance2.png",
+        "icon": "_critDmg_2.png",
         "bgColor": "#994B00",
         "borderColor": "#FF8000"
       },

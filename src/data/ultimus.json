@@ -20,7 +20,12 @@
         "multCost": 1,
         "icon": "_dps.png",
         "bgColor": "#960000",
-        "borderColor": "#FF0000"
+        "borderColor": "#FF0000",
+        "capCost": 50000,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 1250000
+        }
       },
       {
         "id": "goblin_hoarder_gold",
@@ -33,7 +38,8 @@
         "multCost": 2,
         "icon": "_hoarderGold.png",
         "bgColor": "#878600",
-        "borderColor": "#DEDE00"
+        "borderColor": "#DEDE00",
+        "capCost": 500
       },
       {
         "id": "ultra_crit_chance",
@@ -44,9 +50,10 @@
         "maxLevel": 10,
         "baseCost": 3,
         "multCost": 2,
-        "icon": "_critChanceUltra.png",
+        "icon": "_critDmgUltra.png",
         "bgColor": "#770000",
-        "borderColor": "#C80000"
+        "borderColor": "#C80000",
+        "capCost": 750
       },
       {
         "id": "ultra_crit_damage",
@@ -59,7 +66,8 @@
         "multCost": 2,
         "icon": "_critDmgUltra.png",
         "bgColor": "#770000",
-        "borderColor": "#C80000"
+        "borderColor": "#C80000",
+        "capCost": 750
       },
       {
         "id": "training_dummy_exp",
@@ -72,7 +80,8 @@
         "multCost": 2,
         "icon": "_trainerExp2.png",
         "bgColor": "#005987",
-        "borderColor": "#0096E1"
+        "borderColor": "#0096E1",
+        "capCost": 1250
       },
       {
         "id": "ancient_shadow_runes",
@@ -85,7 +94,8 @@
         "multCost": 2,
         "icon": "_rune2.png",
         "bgColor": "#473875",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "capCost": 12500
       },
       {
         "id": "2x_rune_chance",
@@ -98,7 +108,8 @@
         "multCost": 2,
         "icon": "_rune2.png",
         "bgColor": "#473875",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "capCost": 18750
       },
       {
         "id": "battlepass_exp",
@@ -111,20 +122,22 @@
         "multCost": 3,
         "icon": "_battlepassExp.png",
         "bgColor": "#007700",
-        "borderColor": "#00C800"
+        "borderColor": "#00C800",
+        "capCost": 31250
       },
       {
         "id": "daily_gift_runes",
         "name": "Daily Gift Runes",
         "statKey": "daily_gift_runes",
         "waveReq": 15000,
-        "statAmt": 3,
-        "maxLevel": 5,
+        "statAmt": 5,
+        "maxLevel": 10,
         "baseCost": 300,
         "multCost": 3,
         "icon": "_rune.png",
         "bgColor": "#473875",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "capCost": 75000
       },
       {
         "id": "active_play_bonus_gems",
@@ -137,7 +150,8 @@
         "multCost": 3,
         "icon": "_gem.png",
         "bgColor": "#9C009C",
-        "borderColor": "#FF00FF"
+        "borderColor": "#FF00FF",
+        "capCost": 100000
       },
       {
         "id": "wave_perk_waves",
@@ -150,7 +164,8 @@
         "multCost": 2,
         "icon": "icon_arrow_shaped_26.png",
         "bgColor": "#00244C",
-        "borderColor": "#004080"
+        "borderColor": "#004080",
+        "capCost": 150000
       },
       {
         "id": "training_dummy_cooldown",
@@ -163,7 +178,8 @@
         "multCost": 2,
         "icon": "_skillCd.png",
         "bgColor": "#7C7B7C",
-        "borderColor": "#C8C8C8"
+        "borderColor": "#C8C8C8",
+        "capCost": 187500
       },
       {
         "id": "golden_trainer_chance",
@@ -176,7 +192,8 @@
         "multCost": 2,
         "icon": "_boss.png",
         "bgColor": "#790000",
-        "borderColor": "#C80000"
+        "borderColor": "#C80000",
+        "capCost": 8750000
       },
       {
         "id": "rune_rarity_chance",
@@ -189,7 +206,22 @@
         "multCost": 2,
         "icon": "_rune.png",
         "bgColor": "#473875",
-        "borderColor": "#7D62C6"
+        "borderColor": "#7D62C6",
+        "capCost": 5000000
+      },
+      {
+        "id": "divine_crit_damage",
+        "name": "Divine Crit Damage",
+        "statKey": "divine_crit_damage",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 1000000,
+        "multCost": 2,
+        "icon": "_critDmg_divine.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000",
+        "capCost": 250000000
       }
     ],
     "Mage Boss": [
@@ -204,7 +236,12 @@
         "multCost": 1,
         "icon": "_planet.png",
         "bgColor": "#6E00A2",
-        "borderColor": "#AF00FF"
+        "borderColor": "#AF00FF",
+        "capCost": 50000,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 1250000
+        }
       },
       {
         "id": "power_mage_energy",
@@ -217,7 +254,8 @@
         "multCost": 2,
         "icon": "_energy_2.png",
         "bgColor": "#008200",
-        "borderColor": "#00DE00"
+        "borderColor": "#00DE00",
+        "capCost": 500
       },
       {
         "id": "energy_income_i",
@@ -230,7 +268,8 @@
         "multCost": 2,
         "icon": "_energy2.png",
         "bgColor": "#00A300",
-        "borderColor": "#00FF00"
+        "borderColor": "#00FF00",
+        "capCost": 1250
       },
       {
         "id": "ultra_energy_chance",
@@ -243,7 +282,8 @@
         "multCost": 2,
         "icon": "_energyUltra.png",
         "bgColor": "#037D03",
-        "borderColor": "#09D109"
+        "borderColor": "#09D109",
+        "capCost": 1250
       },
       {
         "id": "ultra_energy_amount",
@@ -256,7 +296,8 @@
         "multCost": 2,
         "icon": "_energyUltra.png",
         "bgColor": "#038003",
-        "borderColor": "#09D109"
+        "borderColor": "#09D109",
+        "capCost": 1250
       },
       {
         "id": "exotic_alien_tech",
@@ -269,7 +310,8 @@
         "multCost": 2,
         "icon": "_techPts.png",
         "bgColor": "#4A3B79",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "capCost": 12500
       },
       {
         "id": "2x_tech_chance",
@@ -282,7 +324,8 @@
         "multCost": 2,
         "icon": "_techPts.png",
         "bgColor": "#4A3B79",
-        "borderColor": "#7D64C8"
+        "borderColor": "#7D64C8",
+        "capCost": 18750
       },
       {
         "id": "shadow_alien_hp_skip",
@@ -295,7 +338,8 @@
         "multCost": 2,
         "icon": "_enemyHp.png",
         "bgColor": "#4E0000",
-        "borderColor": "#790000"
+        "borderColor": "#790000",
+        "capCost": 18750
       },
       {
         "id": "apb_ultra_income_amount",
@@ -308,7 +352,8 @@
         "multCost": 3,
         "icon": "_energyUltra.png",
         "bgColor": "#037E03",
-        "borderColor": "#09D109"
+        "borderColor": "#09D109",
+        "capCost": 75000
       },
       {
         "id": "apb_ultra_income_chance",
@@ -321,7 +366,8 @@
         "multCost": 3,
         "icon": "_energyUltra.png",
         "bgColor": "#037E03",
-        "borderColor": "#09D109"
+        "borderColor": "#09D109",
+        "capCost": 100000
       },
       {
         "id": "power_mage_cooldown",
@@ -334,7 +380,8 @@
         "multCost": 2,
         "icon": "_skillCd.png",
         "bgColor": "#7C7B7C",
-        "borderColor": "#C8C8C8"
+        "borderColor": "#C8C8C8",
+        "capCost": 150000
       },
       {
         "id": "power_mage_spawns",
@@ -347,7 +394,8 @@
         "multCost": 3,
         "icon": "_boss.png",
         "bgColor": "#691A1A",
-        "borderColor": "#AF3232"
+        "borderColor": "#AF3232",
+        "capCost": 312500
       },
       {
         "id": "golden_mage_chance",
@@ -360,7 +408,8 @@
         "multCost": 2,
         "icon": "_boss.png",
         "bgColor": "#790000",
-        "borderColor": "#C80000"
+        "borderColor": "#C80000",
+        "capCost": 3125000
       },
       {
         "id": "extra_boss_chance",
@@ -373,7 +422,22 @@
         "multCost": 2,
         "icon": "_boss.png",
         "bgColor": "#490000",
-        "borderColor": "#800000"
+        "borderColor": "#800000",
+        "capCost": 7500000
+      },
+      {
+        "id": "divine_energy_amount",
+        "name": "Divine Energy Amount",
+        "statKey": "divine_energy_amount",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 1000000,
+        "multCost": 2,
+        "icon": "_energy2_divine.png",
+        "bgColor": "#038003",
+        "borderColor": "#09D109",
+        "capCost": 250000000
       }
     ],
     "Range Boss": [
@@ -388,7 +452,12 @@
         "multCost": 1,
         "icon": "_coin.png",
         "bgColor": "#999900",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 50,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 250
+        }
       },
       {
         "id": "rank_exp",
@@ -401,7 +470,12 @@
         "multCost": 1,
         "icon": "_exp.png",
         "bgColor": "#0A6899",
-        "borderColor": "#19AFFF"
+        "borderColor": "#19AFFF",
+        "capCost": 50,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 250
+        }
       },
       {
         "id": "ultra_gold_chance",
@@ -414,7 +488,8 @@
         "multCost": 2,
         "icon": "_goldUltra.png",
         "bgColor": "#848305",
-        "borderColor": "#DDDD10"
+        "borderColor": "#DDDD10",
+        "capCost": 750
       },
       {
         "id": "ultra_gold_amount",
@@ -427,7 +502,8 @@
         "multCost": 2,
         "icon": "_goldUltra.png",
         "bgColor": "#848305",
-        "borderColor": "#DDDD10"
+        "borderColor": "#DDDD10",
+        "capCost": 750
       },
       {
         "id": "ultra_exp_chance",
@@ -440,7 +516,8 @@
         "multCost": 2,
         "icon": "_expUltra.png",
         "bgColor": "#00517F",
-        "borderColor": "#008DD9"
+        "borderColor": "#008DD9",
+        "capCost": 1250
       },
       {
         "id": "ultra_exp_amount",
@@ -453,7 +530,8 @@
         "multCost": 2,
         "icon": "_expUltra.png",
         "bgColor": "#00517F",
-        "borderColor": "#008DD9"
+        "borderColor": "#008DD9",
+        "capCost": 1250
       },
       {
         "id": "starting_gold",
@@ -466,7 +544,8 @@
         "multCost": 2,
         "icon": "_startingGold.png",
         "bgColor": "#969600",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 18750
       },
       {
         "id": "map_perks",
@@ -479,7 +558,8 @@
         "multCost": 2,
         "icon": "_castle.png",
         "bgColor": "#009600",
-        "borderColor": "#00FF00"
+        "borderColor": "#00FF00",
+        "capCost": 18750
       },
       {
         "id": "apb_ultra_exp_amount",
@@ -492,7 +572,8 @@
         "multCost": 3,
         "icon": "_expUltra.png",
         "bgColor": "#00517F",
-        "borderColor": "#008DD9"
+        "borderColor": "#008DD9",
+        "capCost": 75000
       },
       {
         "id": "apb_ultra_exp_chance",
@@ -505,7 +586,8 @@
         "multCost": 3,
         "icon": "_expUltra.png",
         "bgColor": "#00517F",
-        "borderColor": "#008DD9"
+        "borderColor": "#008DD9",
+        "capCost": 100000
       },
       {
         "id": "goblin_hoarder_cooldown",
@@ -518,7 +600,8 @@
         "multCost": 2,
         "icon": "_skillCd.png",
         "bgColor": "#7C7B7C",
-        "borderColor": "#C8C8C8"
+        "borderColor": "#C8C8C8",
+        "capCost": 125000
       },
       {
         "id": "goblin_hoarder_spawns",
@@ -531,7 +614,8 @@
         "multCost": 3,
         "icon": "_boss.png",
         "bgColor": "#868500",
-        "borderColor": "#DEDE00"
+        "borderColor": "#DEDE00",
+        "capCost": 250000
       },
       {
         "id": "golden_goblin_chance",
@@ -544,7 +628,8 @@
         "multCost": 2,
         "icon": "_boss.png",
         "bgColor": "#790000",
-        "borderColor": "#C80000"
+        "borderColor": "#C80000",
+        "capCost": 625000
       },
       {
         "id": "boss_gold",
@@ -557,7 +642,22 @@
         "multCost": 2,
         "icon": "_coinBoss.png",
         "bgColor": "#858500",
-        "borderColor": "#DEDE00"
+        "borderColor": "#DEDE00",
+        "capCost": 10000000
+      },
+      {
+        "id": "divine_gold_amount",
+        "name": "Divine Gold Amount",
+        "statKey": "divine_gold_amount",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 1000000,
+        "multCost": 2,
+        "icon": "_coin_divine.png",
+        "bgColor": "#848305",
+        "borderColor": "#DDDD10",
+        "capCost": 250000000
       }
     ],
     "Supreme Boss": [
@@ -572,7 +672,12 @@
         "multCost": 1,
         "icon": "_dps.png",
         "bgColor": "#960000",
-        "borderColor": "#FF0000"
+        "borderColor": "#FF0000",
+        "capCost": 50,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 250
+        }
       },
       {
         "id": "kill_gold_ii",
@@ -585,7 +690,8 @@
         "multCost": 1,
         "icon": "_coin.png",
         "bgColor": "#999900",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 50000
       },
       {
         "id": "prestige_power_ii",
@@ -598,7 +704,12 @@
         "multCost": 1,
         "icon": "_planet.png",
         "bgColor": "#6E00A2",
-        "borderColor": "#AF00FF"
+        "borderColor": "#AF00FF",
+        "capCost": 50,
+        "capCostAbove": {
+          "level": 999999,
+          "cost": 250
+        }
       },
       {
         "id": "energy_income_ii",
@@ -611,7 +722,8 @@
         "multCost": 1,
         "icon": "_energy2.png",
         "bgColor": "#00A300",
-        "borderColor": "#00FF00"
+        "borderColor": "#00FF00",
+        "capCost": 2500000
       },
       {
         "id": "hero_level_cost",
@@ -624,7 +736,8 @@
         "multCost": 1,
         "icon": "_star.png",
         "bgColor": "#A09F00",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 8750000
       },
       {
         "id": "rank_exp_pct",
@@ -637,7 +750,8 @@
         "multCost": 1,
         "icon": "_exp.png",
         "bgColor": "#0A689A",
-        "borderColor": "#1395D9"
+        "borderColor": "#1395D9",
+        "capCost": 2500000
       },
       {
         "id": "mastery_skill_power",
@@ -650,7 +764,8 @@
         "multCost": 1,
         "icon": "_skillPower_2.png",
         "bgColor": "#00A1A1",
-        "borderColor": "#00FFFF"
+        "borderColor": "#00FFFF",
+        "capCost": 10000000
       },
       {
         "id": "enemy_hp_scaling",
@@ -663,7 +778,8 @@
         "multCost": 1,
         "icon": "_star.png",
         "bgColor": "#490000",
-        "borderColor": "#800000"
+        "borderColor": "#800000",
+        "capCost": 8750000
       },
       {
         "id": "mimic_boss_chance",
@@ -676,7 +792,8 @@
         "multCost": 1,
         "icon": "_chest.png",
         "bgColor": "#490000",
-        "borderColor": "#800000"
+        "borderColor": "#800000",
+        "capCost": 1875000
       },
       {
         "id": "mimic_energy",
@@ -689,7 +806,8 @@
         "multCost": 1,
         "icon": "_chest.png",
         "bgColor": "#008900",
-        "borderColor": "#00DE00"
+        "borderColor": "#00DE00",
+        "capCost": 3750000
       },
       {
         "id": "mimic_exp",
@@ -702,7 +820,8 @@
         "multCost": 1,
         "icon": "_chest.png",
         "bgColor": "#005989",
-        "borderColor": "#0096E1"
+        "borderColor": "#0096E1",
+        "capCost": 6250000
       },
       {
         "id": "shadow_alien_hp_scaling",
@@ -715,7 +834,8 @@
         "multCost": 1,
         "icon": "_enemyHp.png",
         "bgColor": "#4E0000",
-        "borderColor": "#790000"
+        "borderColor": "#790000",
+        "capCost": 3750000
       },
       {
         "id": "supreme_tech",
@@ -728,7 +848,8 @@
         "multCost": 1,
         "icon": "_techPts.png",
         "bgColor": "#A21C1C",
-        "borderColor": "#FF3232"
+        "borderColor": "#FF3232",
+        "capCost": 12500000
       },
       {
         "id": "enemy_weakness_bonus",
@@ -741,7 +862,8 @@
         "multCost": 1,
         "icon": "_prestigePower_2.png",
         "bgColor": "#490000",
-        "borderColor": "#800000"
+        "borderColor": "#800000",
+        "capCost": 3750000
       },
       {
         "id": "intro_skip",
@@ -754,7 +876,8 @@
         "multCost": 1,
         "icon": "_gameSpeedHud.png",
         "bgColor": "#69009C",
-        "borderColor": "#AF00FF"
+        "borderColor": "#AF00FF",
+        "capCost": 3750000
       },
       {
         "id": "boss_rush_waves",
@@ -767,7 +890,22 @@
         "multCost": 1,
         "icon": "_gameSpeedHud.png",
         "bgColor": "#107B10",
-        "borderColor": "#21C821"
+        "borderColor": "#21C821",
+        "capCost": 8750000
+      },
+      {
+        "id": "divine_energy_chance",
+        "name": "Divine Energy Chance",
+        "statKey": "divine_energy_chance",
+        "waveReq": 70000,
+        "statAmt": 1,
+        "maxLevel": 5,
+        "baseCost": 750000,
+        "multCost": 2,
+        "icon": "_energy2_divine.png",
+        "bgColor": "#037D03",
+        "borderColor": "#09D109",
+        "capCost": 187500000
       }
     ]
   }

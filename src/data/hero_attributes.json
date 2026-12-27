@@ -91,7 +91,7 @@
       "statAmt": 1,
       "maxLevel": 10,
       "statKey": "critChance",
-      "icon": "_critChance2.png",
+      "icon": "_critDmg_2.png",
       "bgColor": "#994B00",
       "borderColor": "#FF8000",
       "notes": "% per level"
@@ -175,7 +175,7 @@
       "statAmt": 1,
       "maxLevel": 10,
       "statKey": "superCritChance",
-      "icon": "_critChanceSuper.png",
+      "icon": "_critDmgSuper.png",
       "bgColor": "#843800",
       "borderColor": "#E16400",
       "notes": "% per level; rankReq 100"
@@ -231,7 +231,7 @@
       "statAmt": 1,
       "maxLevel": 10,
       "statKey": "ultraCritChance",
-      "icon": "_critChanceUltra.png",
+      "icon": "_critDmgUltra.png",
       "bgColor": "#770000",
       "borderColor": "#C80000",
       "notes": "% per level; rankReq 250"

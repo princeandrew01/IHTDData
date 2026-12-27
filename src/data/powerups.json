@@ -84,7 +84,7 @@
         "maxLevel": 15,
         "baseCost": 30000.0,
         "multCost": 5.0,
-        "icon": "_critChanceSuper.png",
+        "icon": "_critDmgSuper.png",
         "bgColor": "#843800",
         "borderColor": "#E16400"
       },
@@ -247,6 +247,34 @@
         "icon": "_skillPower_2.png",
         "bgColor": "#00A1A1",
         "borderColor": "#00FFFF"
+      },
+      {
+        "id": "divine_crit_damage",
+        "name": "Divine Crit Damage",
+        "statKey": "divine_crit_damage",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 4e+84,
+        "multCost": 64.0,
+        "costFormula": "exponential_endgame",
+        "formulaNote": "cost = baseCost * pow(multCost, level - 1) * breakpointMult * linearMult",
+        "icon": "_critDmg_divine.png",
+        "bgColor": "#770000",
+        "borderColor": "#C80000"
+      },
+      {
+        "id": "synergy_bonus",
+        "name": "Synergy Bonus",
+        "statKey": "synergy_bonus",
+        "waveReq": 5000,
+        "statAmt": 2,
+        "maxLevel": 5,
+        "baseCost": 1e+18,
+        "multCost": 36.0,
+        "icon": "_synergy.png",
+        "bgColor": "#009F00",
+        "borderColor": "#00FF00"
       }
     ],
     "Resources": [
@@ -274,7 +302,12 @@
         "multCost": 6.0,
         "icon": "_exp.png",
         "bgColor": "#0A6899",
-        "borderColor": "#19AFFF"
+        "borderColor": "#19AFFF",
+        "expGrowth": {
+          "base": 6,
+          "per": 10000,
+          "max": 1.5
+        }
       },
       {
         "id": "energy_income_i",
@@ -502,6 +535,21 @@
         "icon": "_energyUltra.png",
         "bgColor": "#037D03",
         "borderColor": "#09D109"
+      },
+      {
+        "id": "kill_gold_viii",
+        "name": "Kill Gold VIII",
+        "statKey": "kill_gold",
+        "waveReq": 75000,
+        "statAmt": 150,
+        "maxLevel": 999,
+        "baseCost": 7.5e+86,
+        "multCost": 4.0,
+        "costFormula": "exponential_endgame",
+        "formulaNote": "cost = baseCost * pow(multCost, level - 1) * breakpointMult * linearMult",
+        "icon": "_coin.png",
+        "bgColor": "#999900",
+        "borderColor": "#FFFF00"
       }
     ],
     "Ultra Bosses": [
@@ -716,5 +764,6 @@
         "borderColor": "#FF00FF"
       }
     ]
-  }
+  },
+  "hasLinearMult": true
 }

@@ -1,7 +1,10 @@
+import { ActionBar } from "../components/ActionBar.jsx";
 import { useEffect, useMemo, useState } from "react";
 
 import { SearchableSelect } from "../components/SearchableSelect";
 import { heroesData, mapsData } from "../lib/gameData";
+import { BonusUpgradesPanel } from "../components/BonusUpgrades.jsx";
+import { boostedDescription, bonusMultiplier, useBonusInputs } from "../lib/bonusUpgrades";
 
 function useIsMobile() {
   const [isMobile, setIsMobile] = useState(() => window.innerWidth <= 768);
@@ -50,6 +53,8 @@ const ASTRAL_COLORS = {
   misc: "#1a8c1a",
 };
 
+const SYNERGY_FILTER_KEY = "synergyFilters";
+
 const HERO_NAMES = (heroesData.heroes ?? [])
   .sort((left, right) => left.name.localeCompare(right.name))
   .map((hero) => ({ id: hero.id, name: hero.name }));
@@ -68,6 +73,15 @@ function getPerkUnit(name) {
     return "%";
   }
   return "";
+}
+
+function readFilters(key) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    return { levels: saved?.levels ?? [], tiers: saved?.tiers ?? [], types: saved?.types ?? [] };
+  } catch {
+    return { levels: [], tiers: [], types: [] };
+  }
 }
 
 function SearchBar({ colors, value, onChange, placeholder }) {
@@ -108,6 +122,7 @@ function ScopeFilter({ colors, value, onChange }) {
           key={option}
           onClick={() => onChange(option)}
           style={{
+            flex: 1,
             background: value === option ? colors.accent : colors.header,
             color: value === option ? "#000" : colors.text,
             border: `1px solid ${value === option ? colors.accent : colors.border}`,
@@ -128,65 +143,6 @@ function ScopeFilter({ colors, value, onChange }) {
   );
 }
 
-function TierFilter({ value, onChange }) {
-  function toggle(tier) {
-    const next = new Set(value);
-    if (next.has(tier)) next.delete(tier);
-    else next.add(tier);
-    onChange(next);
-  }
-
-  const allSelected = value.size === 0;
-
-  return (
-    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-      <span style={{ fontSize: 11, color: "#7aaacf", textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>Tier</span>
-      <button
-        onClick={() => onChange(new Set())}
-        style={{
-          background: allSelected ? "#60d6ff" : "#1e4878",
-          color: allSelected ? "#000" : "#e0f0ff",
-          border: `1px solid ${allSelected ? "#60d6ff" : "#3a6eb0"}`,
-          borderRadius: 6,
-          padding: "5px 12px",
-          cursor: "pointer",
-          fontFamily: "inherit",
-          fontWeight: allSelected ? 700 : 500,
-          fontSize: 13,
-          transition: "all 0.15s",
-        }}
-      >
-        All
-      </button>
-      {ALL_TIERS.map((tier) => {
-        const tierColor = TIER_COLORS[tier] ?? TIER_COLORS.I;
-        const active = value.has(tier);
-
-        return (
-          <button
-            key={tier}
-            onClick={() => toggle(tier)}
-            style={{
-              background: active ? tierColor.border : tierColor.bg,
-              color: active ? "#000" : tierColor.text,
-              border: `1px solid ${tierColor.border}`,
-              borderRadius: 6,
-              padding: "5px 12px",
-              cursor: "pointer",
-              fontFamily: "inherit",
-              fontWeight: 700,
-              fontSize: 13,
-              transition: "all 0.15s",
-            }}
-          >
-            {tier}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 function HeroDropdown({ colors, value, onChange }) {
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -198,7 +154,7 @@ function HeroDropdown({ colors, value, onChange }) {
         options={[{ value: "all", label: "All Heroes" }, ...HERO_NAMES.map((hero) => ({ value: hero.id, label: hero.name }))]}
         searchPlaceholder="Search heroes..."
         size="sm"
-        containerStyle={{ minWidth: 180 }}
+        containerStyle={{ minWidth: 0, flex: 1 }}
       />
     </div>
   );
@@ -529,8 +485,17 @@ export function AllHeroesRoute({ colors, Badge, getIconUrl }) {
 export function AllSynergiesRoute({ colors, Badge, getIconUrl }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState("both");
-  const [tier, setTier] = useState(new Set());
+  const [tiers, setTiers] = useState(() => readFilters(SYNERGY_FILTER_KEY).tiers);
+  const [types, setTypes] = useState(() => readFilters(SYNERGY_FILTER_KEY).types);
   const [hero, setHero] = useState("all");
+  const isMobile = useIsMobile();
+  const [bonusInputs, setBonusInputs] = useBonusInputs();
+
+  useEffect(() => {
+    localStorage.setItem(SYNERGY_FILTER_KEY, JSON.stringify({ tiers, types }));
+  }, [tiers, types]);
+
+  const bonuses = useMemo(() => (heroesData.heroes ?? []).flatMap((heroEntry) => heroEntry.synergies ?? []), []);
 
   const allSynergies = useMemo(() => {
     const entries = [];
@@ -546,23 +511,59 @@ export function AllSynergiesRoute({ colors, Badge, getIconUrl }) {
     const loweredQuery = query.trim().toLowerCase();
     return allSynergies.filter(({ hero: heroEntry, synergy }) => {
       if (scope !== "both" && synergy.scope !== scope) return false;
-      if (tier.size > 0 && !tier.has(synergy.tier)) return false;
+      if (tiers.length && !tiers.includes(synergy.tier)) return false;
+      if (types.length && !types.includes(synergy.type)) return false;
       if (hero !== "all" && heroEntry.id !== hero) return false;
       if (!loweredQuery) return true;
       return heroEntry.name.toLowerCase().includes(loweredQuery) || synergy.description.toLowerCase().includes(loweredQuery) || synergy.name.toLowerCase().includes(loweredQuery) || synergy.type.toLowerCase().includes(loweredQuery) || [synergy.hero1, synergy.hero2, synergy.hero3].filter(Boolean).some((partner) => partner.toLowerCase().includes(loweredQuery));
     });
-  }, [allSynergies, hero, query, scope, tier]);
+  }, [allSynergies, hero, query, scope, tiers, types]);
 
   const headerStyle = { padding: "8px 12px", color: colors.muted, fontWeight: 700, fontSize: 11, textAlign: "left", borderBottom: `1px solid ${colors.border}`, letterSpacing: "0.06em", textTransform: "uppercase" };
 
+  const panelStyle = { background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" };
+  const panelTitle = { fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 };
+
   return (
     <div>
-      <SearchBar colors={colors} value={query} onChange={setQuery} placeholder="Search by hero, bonus, or required hero..." />
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 20, alignItems: "center" }}>
-        <ScopeFilter colors={colors} value={scope} onChange={setScope} />
-        <TierFilter value={tier} onChange={setTier} />
-        <HeroDropdown colors={colors} value={hero} onChange={setHero} />
+      <div style={{ marginBottom: 20, fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Synergies</div>
+
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 14, alignItems: "stretch" }}>
+        <div style={panelStyle}>
+          <div style={panelTitle}>Synergy Tier</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+            {ALL_TIERS.map((tier) => {
+              const tierColor = TIER_COLORS[tier] ?? TIER_COLORS.I;
+              const active = tiers.includes(tier);
+              return (
+                <label key={tier} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 10px", borderRadius: 6, cursor: "pointer", fontSize: 13, fontWeight: 700, background: tierColor.bg, border: `1px solid ${tierColor.border}`, color: tierColor.text, boxShadow: active ? `0 0 0 2px ${colors.accent}` : "none" }}>
+                  <input type="checkbox" checked={active} onChange={() => setTiers((current) => (active ? current.filter((item) => item !== tier) : [...current, tier]))} style={{ width: 15, height: 15, cursor: "pointer", accentColor: colors.accent }} />
+                  {tier}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+          <div style={{ ...panelStyle, flex: 1 }}>
+            <div style={panelTitle}>Category</div>
+            <CategoryFilter colors={colors} getIconUrl={getIconUrl} bonuses={bonuses} types={types} setTypes={setTypes} isMobile={isMobile} />
+          </div>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <div style={{ ...panelStyle, flex: "1 1 200px" }}>
+              <ScopeFilter colors={colors} value={scope} onChange={setScope} />
+            </div>
+            <div style={{ ...panelStyle, flex: "1 1 200px" }}>
+              <HeroDropdown colors={colors} value={hero} onChange={setHero} />
+            </div>
+          </div>
+        </div>
       </div>
+
+      <BonusUpgradesPanel kind="synergy" inputs={bonusInputs} setInputs={setBonusInputs} colors={colors} />
+
+      <SearchBar colors={colors} value={query} onChange={setQuery} placeholder="Search by hero, bonus, or required hero..." />
+      <ActionBar onClear={() => { setTiers([]); setTypes([]); setQuery(""); setScope("both"); setHero("all"); }} />
       <div style={{ fontSize: 12, color: colors.muted, marginBottom: 12 }}>{filtered.length} result{filtered.length !== 1 ? "s" : ""}</div>
       <div style={{ background: colors.header, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: "hidden" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -573,6 +574,7 @@ export function AllSynergiesRoute({ colors, Badge, getIconUrl }) {
               <th style={headerStyle}>Rank Req</th>
               <th style={headerStyle}>Required Heroes</th>
               <th style={headerStyle}>Bonus</th>
+              <th style={headerStyle}>With Your Upgrades</th>
               <th style={headerStyle}>Scope</th>
             </tr>
           </thead>
@@ -588,6 +590,7 @@ export function AllSynergiesRoute({ colors, Badge, getIconUrl }) {
                   <td style={{ padding: "8px 12px", color: colors.gold, fontWeight: 600 }}>{synergy.rankRequired > 0 ? synergy.rankRequired : "-"}</td>
                   <td style={{ padding: "8px 12px" }}><div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{partners.map((partner) => <span key={partner} style={{ background: colors.header, border: `1px solid ${colors.border}`, borderRadius: 4, padding: "1px 7px", fontSize: 11, color: colors.text, textTransform: "capitalize" }}>{partner}</span>)}</div></td>
                   <td style={{ padding: "8px 12px" }}><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 26, height: 26, borderRadius: 5, background: synergy.bgColor + "44", border: `1px solid ${synergy.borderColor}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}><img src={getIconUrl(synergy.icon)} alt="" style={{ width: 20, height: 20, objectFit: "contain" }} /></div><span style={{ color: colors.text }}>{synergy.description}</span></div></td>
+                  <td style={{ padding: "8px 12px", fontWeight: 700, color: bonusMultiplier("synergy", bonusInputs, synergy.synergyLevel) > 1 ? colors.positive : colors.muted }}>{boostedDescription(synergy.description, synergy.amount, bonusMultiplier("synergy", bonusInputs, synergy.synergyLevel))}</td>
                   <td style={{ padding: "8px 12px" }}><Badge color={synergy.scope === "global" ? colors.positive : colors.accent}>{synergy.scope}</Badge></td>
                 </tr>
               );
@@ -600,11 +603,105 @@ export function AllSynergiesRoute({ colors, Badge, getIconUrl }) {
   );
 }
 
+const MILESTONE_CATEGORIES = [
+  { key: "damage", label: "Damage", icon: "_dps.png", bgColor: "#960000", borderColor: "#FF0000",          match: (type) => /^(damage|attSpeed|range|crit|superCrit|ultraCrit|bossDmg|ultraBossDmg)/.test(type) },
+  { key: "gold",   label: "Gold",   icon: "_coin.png", bgColor: "#848305", borderColor: "#DDDD10",         match: (type) => /^(killGold|gold|goblin|bossGold)/.test(type) },
+  { key: "exp",    label: "Exp",    icon: "_exp.png", bgColor: "#00517F", borderColor: "#008DD9",          match: (type) => /^(killExp|bossExp|exp|battlepass)/.test(type) },
+  { key: "energy", label: "Energy", icon: "_energy2.png", bgColor: "#038003", borderColor: "#09D109",      match: (type) => /^(energy|powerMage)/.test(type) },
+  { key: "skills", label: "Skills", icon: "_skillPower_2.png", bgColor: "#007879", borderColor: "#00C8C8", match: (type) => /^(skill|instantSkill)/.test(type) },
+  { key: "spells", label: "Spells", icon: "energy.png", bgColor: "#2a3f57", borderColor: "#7aaacf", match: (type) => /^(instantSpell|instantRags)/.test(type) },
+  { key: "other",  label: "Other",  icon: "_star 3610.png", bgColor: "#2a3f57", borderColor: "#7aaacf", match: (type) => /^(alienTech|shadowRunes)/.test(type) },
+];
+const MILESTONE_FILTER_KEY = "milestoneFilters";
+
+function IconTile({ icon, bgColor, borderColor, size, getIconUrl }) {
+  return (
+    <span style={{ width: size, height: size, borderRadius: 5, background: bgColor, border: `1px solid ${borderColor}`, display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+      <img src={getIconUrl(icon)} alt="" style={{ width: size - 7, height: size - 7, objectFit: "contain" }} />
+    </span>
+  );
+}
+
+// Category checkboxes shared by the Milestones and Synergies pages. `bonuses` are the milestone or
+// synergy entries; each category lists the bonus types found among them.
+function CategoryFilter({ colors, getIconUrl, bonuses, types, setTypes, isMobile }) {
+  const [expanded, setExpanded] = useState([]);
+  const categories = useMemo(() => {
+    const byType = new Map(bonuses.map((bonus) => [bonus.type, bonus]));
+    return MILESTONE_CATEGORIES.map((category) => ({
+      ...category,
+      children: [...byType.values()]
+        .filter((bonus) => category.match(bonus.type))
+        .sort((left, right) => left.name.localeCompare(right.name)),
+    })).filter((category) => category.children.length);
+  }, [bonuses]);
+
+  const toggle = (setter, value) => setter((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]));
+
+  function toggleCategory(category) {
+    const keys = category.children.map((child) => child.type);
+    setTypes((current) => (keys.every((key) => current.includes(key))
+      ? current.filter((key) => !keys.includes(key))
+      : [...new Set([...current, ...keys])]));
+  }
+
+  const boxStyle = { width: 15, height: 15, cursor: "pointer", accentColor: colors.accent, flexShrink: 0 };
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, minmax(0, 1fr))", gap: 10, alignItems: "start" }}>
+      {categories.map((category) => {
+        const picked = category.children.filter((child) => types.includes(child.type)).length;
+        const all = picked === category.children.length;
+        const open = expanded.includes(category.key);
+        return (
+          <div key={category.key} style={{ background: "#0f2640", border: `1px solid ${picked ? colors.accent : colors.border}`, borderRadius: 8 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 10px" }}>
+              <input
+                type="checkbox"
+                aria-label={category.label}
+                checked={all}
+                ref={(box) => { if (box) box.indeterminate = picked > 0 && !all; }}
+                onChange={() => toggleCategory(category)}
+                style={boxStyle}
+              />
+              <button type="button" onClick={() => toggle(setExpanded, category.key)} style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, background: "none", border: "none", padding: 0, cursor: "pointer", color: colors.text, fontFamily: "inherit", fontSize: 14, fontWeight: 700, textAlign: "left" }}>
+                <IconTile icon={category.icon} bgColor={category.bgColor} borderColor={category.borderColor} size={26} getIconUrl={getIconUrl} />
+                <span style={{ flex: 1 }}>{category.label}</span>
+                {picked > 0 && !all && <span style={{ fontSize: 11, color: colors.accent }}>{picked} of {category.children.length}</span>}
+                <span style={{ color: colors.muted }}>{open ? "▾" : "▸"}</span>
+              </button>
+            </div>
+            {open && (
+              <div style={{ borderTop: `1px solid ${colors.border}`, padding: "8px 10px", display: "grid", gap: 7 }}>
+                {category.children.map((child) => (
+                  <label key={child.type} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 13, color: colors.text }}>
+                    <input type="checkbox" checked={types.includes(child.type)} onChange={() => toggle(setTypes, child.type)} style={boxStyle} />
+                    <IconTile {...child} size={22} getIconUrl={getIconUrl} />
+                    {child.name}
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function AllMilestonesRoute({ colors, Badge, getIconUrl }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState("both");
-  const [minReq, setMinReq] = useState("");
-  const [maxReq, setMaxReq] = useState("");
+  const [levels, setLevels] = useState(() => readFilters(MILESTONE_FILTER_KEY).levels);
+  const [types, setTypes] = useState(() => readFilters(MILESTONE_FILTER_KEY).types);
+  const isMobile = useIsMobile();
+  const [bonusInputs, setBonusInputs] = useBonusInputs();
+
+  useEffect(() => {
+    localStorage.setItem(MILESTONE_FILTER_KEY, JSON.stringify({ levels, types }));
+  }, [levels, types]);
+
+  const bonuses = useMemo(() => (heroesData.heroes ?? []).flatMap((hero) => hero.milestones ?? []), []);
 
   const allMilestones = useMemo(() => {
     const entries = [];
@@ -618,34 +715,57 @@ export function AllMilestonesRoute({ colors, Badge, getIconUrl }) {
 
   const filtered = useMemo(() => {
     const loweredQuery = query.trim().toLowerCase();
-    const min = minReq !== "" ? parseInt(minReq, 10) : null;
-    const max = maxReq !== "" ? parseInt(maxReq, 10) : null;
+    return allMilestones
+      .filter(({ hero, milestone }) => {
+        if (scope !== "both" && milestone.scope !== scope) return false;
+        if (levels.length && !levels.includes(milestone.requirement)) return false;
+        if (types.length && !types.includes(milestone.type)) return false;
+        if (!loweredQuery) return true;
+        return [hero.name, milestone.description, milestone.name, milestone.type].some((text) => text.toLowerCase().includes(loweredQuery));
+      });
+  }, [allMilestones, levels, types, query, scope]);
 
-    return allMilestones.filter(({ hero, milestone }) => {
-      if (scope !== "both" && milestone.scope !== scope) return false;
-      if (min !== null && milestone.requirement < min) return false;
-      if (max !== null && milestone.requirement > max) return false;
-      if (!loweredQuery) return true;
-      return hero.name.toLowerCase().includes(loweredQuery) || milestone.description.toLowerCase().includes(loweredQuery) || milestone.name.toLowerCase().includes(loweredQuery) || milestone.type.toLowerCase().includes(loweredQuery);
-    });
-  }, [allMilestones, maxReq, minReq, query, scope]);
+  const toggle = (setter, value) => setter((current) => (current.includes(value) ? current.filter((item) => item !== value) : [...current, value]));
 
+  const panelStyle = { background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" };
+  const panelTitle = { fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 10 };
+  const boxStyle = { width: 15, height: 15, cursor: "pointer", accentColor: colors.accent, flexShrink: 0 };
+  const chipStyle = (active) => ({ display: "flex", alignItems: "center", gap: 6, padding: "5px 10px", borderRadius: 6, cursor: "pointer", fontSize: 13, background: active ? colors.accent + "22" : "#0f2640", border: `1px solid ${active ? colors.accent : colors.border}` });
   const headerStyle = { padding: "8px 12px", color: colors.muted, fontWeight: 700, fontSize: 11, textAlign: "left", borderBottom: `1px solid ${colors.border}`, letterSpacing: "0.06em", textTransform: "uppercase" };
-  const inputStyle = { background: "#0f2640", border: `1px solid ${colors.border}`, borderRadius: 6, color: colors.text, padding: "5px 10px", fontSize: 13, fontFamily: "inherit", width: 90, textAlign: "center", outline: "none" };
-
   return (
     <div>
-      <SearchBar colors={colors} value={query} onChange={setQuery} placeholder="Search by hero or bonus..." />
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBottom: 20, alignItems: "center" }}>
-        <ScopeFilter colors={colors} value={scope} onChange={setScope} />
-        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-          <span style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em", whiteSpace: "nowrap" }}>Req Level</span>
-          <input type="number" placeholder="Min" value={minReq} onChange={(event) => setMinReq(event.target.value)} style={inputStyle} />
-          <span style={{ color: colors.muted, fontSize: 13 }}>-</span>
-          <input type="number" placeholder="Max" value={maxReq} onChange={(event) => setMaxReq(event.target.value)} style={inputStyle} />
-          {(minReq || maxReq) && <button onClick={() => { setMinReq(""); setMaxReq(""); }} style={{ background: "none", border: "none", color: colors.muted, fontSize: 16, cursor: "pointer", padding: "0 4px", lineHeight: 1 }}>✕</button>}
+      <div style={{ marginBottom: 20, fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Milestones</div>
+
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "1fr 1fr", gap: 14, marginBottom: 14, alignItems: "stretch" }}>
+      <div style={panelStyle}>
+        <div style={panelTitle}>Milestone Level</div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+          {(heroesData.milestoneLevels ?? []).map((level) => (
+            <label key={level} style={{ ...chipStyle(levels.includes(level)), minWidth: 0 }}>
+              <input type="checkbox" checked={levels.includes(level)} onChange={() => toggle(setLevels, level)} style={boxStyle} />
+              <span style={{ color: colors.text }}>{level.toLocaleString()}</span>
+            </label>
+          ))}
         </div>
       </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, minWidth: 0 }}>
+        <div style={{ ...panelStyle, flex: 1 }}>
+          <div style={panelTitle}>Category</div>
+          <CategoryFilter colors={colors} getIconUrl={getIconUrl} bonuses={bonuses} types={types} setTypes={setTypes} isMobile={isMobile} />
+        </div>
+          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+            <div style={{ ...panelStyle, flex: "1 1 200px" }}>
+              <ScopeFilter colors={colors} value={scope} onChange={setScope} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <BonusUpgradesPanel kind="milestone" inputs={bonusInputs} setInputs={setBonusInputs} colors={colors} />
+
+      <SearchBar colors={colors} value={query} onChange={setQuery} placeholder="Search by hero or bonus..." />
+      <ActionBar onClear={() => { setLevels([]); setTypes([]); setQuery(""); setScope("both"); }} />
       <div style={{ fontSize: 12, color: colors.muted, marginBottom: 12 }}>{filtered.length} result{filtered.length !== 1 ? "s" : ""}</div>
       <div style={{ background: colors.header, border: `1px solid ${colors.border}`, borderRadius: 8, overflow: "hidden" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -655,6 +775,7 @@ export function AllMilestonesRoute({ colors, Badge, getIconUrl }) {
               <th style={headerStyle}>#</th>
               <th style={headerStyle}>Req Level</th>
               <th style={headerStyle}>Bonus</th>
+              <th style={headerStyle}>With Your Upgrades</th>
               <th style={headerStyle}>Scope</th>
             </tr>
           </thead>
@@ -667,6 +788,7 @@ export function AllMilestonesRoute({ colors, Badge, getIconUrl }) {
                   <td style={{ padding: "8px 12px", color: colors.accent, fontWeight: 700 }}>{milestone.milestone}</td>
                   <td style={{ padding: "8px 12px", color: colors.gold, fontWeight: 600 }}>{milestone.requirement.toLocaleString()}</td>
                   <td style={{ padding: "8px 12px" }}><div style={{ display: "flex", alignItems: "center", gap: 8 }}><div style={{ width: 26, height: 26, borderRadius: 5, background: milestone.bgColor + "44", border: `1px solid ${milestone.borderColor}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, overflow: "hidden" }}><img src={getIconUrl(milestone.icon)} alt="" style={{ width: 20, height: 20, objectFit: "contain" }} /></div><span style={{ color: colors.text }}>{milestone.description}</span></div></td>
+                  <td style={{ padding: "8px 12px", fontWeight: 700, color: bonusMultiplier("milestone", bonusInputs, milestone.milestone) > 1 ? colors.positive : colors.muted }}>{boostedDescription(milestone.description, milestone.amount, bonusMultiplier("milestone", bonusInputs, milestone.milestone))}</td>
                   <td style={{ padding: "8px 12px" }}><Badge color={milestone.scope === "global" ? colors.positive : colors.accent}>{milestone.scope}</Badge></td>
                 </tr>
               );
@@ -699,12 +821,16 @@ function MapModal({ map, onClose, mapPerkMult, colors, Badge, getIconUrl }) {
 
   const totalUnlock = map.perks.reduce((sum, perk) => sum + (perk.unlockCost ?? 0), 0);
   const totalUpgrades = map.perks.reduce((sum, perk) => {
-    const breakpoint = 5;
-    const upgradeCost = perk.upgradeCost ?? perk.baseCost;
-    return sum + upgradeCost * Math.min(perk.maxLevel, breakpoint) + upgradeCost * 2 * Math.max(0, perk.maxLevel - breakpoint);
+    const breakpoint = perk.upgradeBreakpoint;
+    const upgradeCost = perk.baseCost;
+    return sum + upgradeCost * Math.min(perk.maxLevel, breakpoint) + perk.upgradeCostHigh * Math.max(0, perk.maxLevel - breakpoint);
   }, 0);
   const grandTotal = totalUnlock + totalUpgrades;
   const totalPlacement = (mapsData.placementBonuses ?? []).reduce((sum, bonus) => sum + bonus.baseCost * bonus.breakpoint + bonus.upgradeCostHigh * (bonus.maxLevel - bonus.breakpoint), 0);
+  const [openRows, setOpenRows] = useState({});
+  const toggleRow = (id) => setOpenRows((prev) => ({ ...prev, [id]: !prev[id] }));
+  const rowButtonStyle = { width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left" };
+  const maxCostStyle = { fontFamily: "monospace", fontWeight: 700, fontSize: 13, color: colors.gold, minWidth: 64, textAlign: "right", alignSelf: "center" };
 
   return (
     <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)", zIndex: 300, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}>
@@ -734,24 +860,22 @@ function MapModal({ map, onClose, mapPerkMult, colors, Badge, getIconUrl }) {
             <>
               {map.perks.map((perk) => {
                 const unit = getPerkUnit(perk.name);
-                const breakpoint = 5;
-                const upgradeCost = perk.upgradeCost ?? perk.baseCost;
                 const rows = [{ level: "Unlock", cost: perk.unlockCost ?? null, cumulative: perk.unlockCost ?? 0, bonus: perk.baseAmt }];
                 let cumulative = perk.unlockCost ?? 0;
                 for (let level = 1; level <= perk.maxLevel; level += 1) {
-                  const stepCost = level <= breakpoint ? upgradeCost : upgradeCost * 2;
+                  const stepCost = level <= perk.upgradeBreakpoint ? perk.baseCost : perk.upgradeCostHigh;
                   cumulative += stepCost;
                   rows.push({ level, cost: stepCost, cumulative, bonus: perk.baseAmt + perk.statAmt * level });
                 }
                 const headerStyle = { padding: "5px 8px", color: colors.muted, fontWeight: 700, fontSize: 12, borderBottom: `1px solid ${colors.border}`, letterSpacing: "0.05em", textTransform: "uppercase" };
 
                 return (
-                  <div key={perk.id} style={{ paddingBottom: 16, marginBottom: 16, borderBottom: `1px solid ${colors.border}40` }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ fontWeight: 700, fontSize: 15, color: colors.text }}>{perk.name}</span>{perk.isDefault && <Badge color={colors.positive}>Default</Badge>}</div>
-                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>{perk.waveReq > 0 && <Badge color={colors.accent}>Wave {(perk.waveReq / 1000).toFixed(0)}K</Badge>}<Badge color={colors.muted}>Max Lv {perk.maxLevel}</Badge></div>
-                    </div>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <div key={perk.id} style={{ paddingBottom: 10, marginBottom: 10, borderBottom: `1px solid ${colors.border}40` }}>
+                    <button type="button" aria-expanded={!!openRows[perk.id]} onClick={() => toggleRow(perk.id)} style={{ ...rowButtonStyle, marginBottom: openRows[perk.id] ? 8 : 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ color: colors.muted, width: 12 }}>{openRows[perk.id] ? "▾" : "▸"}</span><span style={{ fontWeight: 700, fontSize: 15, color: colors.text }}>{perk.name}</span>{perk.isDefault && <Badge color={colors.positive}>Default</Badge>}</div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>{perk.waveReq > 0 && <Badge color={colors.accent}>Wave {(perk.waveReq / 1000).toFixed(0)}K</Badge>}<Badge color={colors.muted}>Max Lv {perk.maxLevel}</Badge><span style={maxCostStyle}>{cumulative.toLocaleString()} pts</span></div>
+                    </button>
+                    {openRows[perk.id] && <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                       <thead><tr style={{ background: colors.panel }}><th style={{ ...headerStyle, textAlign: "left" }}>Level</th><th style={{ ...headerStyle, textAlign: "right" }}>Cost</th><th style={{ ...headerStyle, textAlign: "right" }}>Total Cost</th><th style={{ ...headerStyle, textAlign: "right" }}>Bonus{mapPerkMult > 1.0001 ? <span style={{ color: colors.positive, fontWeight: 400 }}> ×{mapPerkMult.toFixed(2)}</span> : ""}</th></tr></thead>
                       <tbody>
                         {rows.map((row, index) => {
@@ -767,7 +891,7 @@ function MapModal({ map, onClose, mapPerkMult, colors, Badge, getIconUrl }) {
                           );
                         })}
                       </tbody>
-                    </table>
+                    </table>}
                   </div>
                 );
               })}
@@ -836,14 +960,17 @@ function MapModal({ map, onClose, mapPerkMult, colors, Badge, getIconUrl }) {
                 const headerStyle = { padding: "4px 8px", color: colors.muted, fontWeight: 700, fontSize: 11, borderBottom: `1px solid ${colors.border}`, letterSpacing: "0.05em", textTransform: "uppercase" };
 
                 return (
-                  <div key={bonus.id} style={{ paddingBottom: 16, marginBottom: 16, borderBottom: `1px solid ${colors.border}40` }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 8 }}><span style={{ fontWeight: 700, fontSize: 14, color: colors.text }}>{bonus.name}</span><Badge color={colors.muted}>Max Lv {bonus.maxLevel}</Badge></div>
-                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <div key={bonus.id} style={{ paddingBottom: 10, marginBottom: 10, borderBottom: `1px solid ${colors.border}40` }}>
+                    <button type="button" aria-expanded={!!openRows[bonus.id]} onClick={() => toggleRow(bonus.id)} style={{ ...rowButtonStyle, marginBottom: openRows[bonus.id] ? 8 : 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ color: colors.muted, width: 12 }}>{openRows[bonus.id] ? "▾" : "▸"}</span><span style={{ fontWeight: 700, fontSize: 14, color: colors.text }}>{bonus.name}</span></div>
+                      <div style={{ display: "flex", gap: 6, flexShrink: 0, alignItems: "center" }}><Badge color={colors.muted}>Max Lv {bonus.maxLevel}</Badge><span style={maxCostStyle}>{cumulative.toLocaleString()} pts</span></div>
+                    </button>
+                    {openRows[bonus.id] && <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                       <thead><tr style={{ background: colors.panel }}><th style={{ ...headerStyle, textAlign: "left" }}>Level</th><th style={{ ...headerStyle, textAlign: "right" }}>Cost</th><th style={{ ...headerStyle, textAlign: "right" }}>Total Cost</th><th style={{ ...headerStyle, textAlign: "right" }}>Bonus</th></tr></thead>
                       <tbody>
                         {rows.map((row, index) => <tr key={row.level} style={{ background: index % 2 === 0 ? "transparent" : colors.panel + "50" }}><td style={{ padding: "4px 8px", color: colors.accent, fontWeight: 600 }}>{row.level}</td><td style={{ padding: "4px 8px", textAlign: "right", color: colors.gold, fontFamily: "monospace" }}>{row.cost}</td><td style={{ padding: "4px 8px", textAlign: "right", color: colors.text, fontFamily: "monospace" }}>{row.cumulative}</td><td style={{ padding: "4px 8px", textAlign: "right", color: bonus.statAmt < 0 ? "#e05555" : colors.positive, fontWeight: 600 }}>{bonus.statAmt < 0 ? "" : "+"}{row.stat}{unit}</td></tr>)}
                       </tbody>
-                    </table>
+                    </table>}
                   </div>
                 );
               })}
@@ -971,10 +1098,16 @@ export function AllMapsRoute({ colors, Badge, getIconUrl }) {
     localStorage.setItem("mapPerkWave35k", JSON.stringify(value));
   }
 
+  const [allIcons, setAllIcons] = useState(() => localStorage.getItem("mapPerkAllIcons") === "true");
+  function toggleAllIcons(value) {
+    setAllIcons(value);
+    localStorage.setItem("mapPerkAllIcons", String(value));
+  }
+
   const mapPerkMult = MAP_PERK_UPGRADE_SOURCES.reduce((accumulator, source) => {
     const level = Math.min(Math.max(0, parseInt(mpLevels[source.id], 10) || 0), source.maxLevel);
     return accumulator * (1 + (source.statAmt * level) / 100);
-  }, 1) * (wave35k ? 1.1 : 1);
+  }, 1) * (wave35k ? 1.1 : 1) * (allIcons ? 1.1 : 1);
 
   const hasBoost = mapPerkMult > 1.0001;
   const multDisplay = `+${((mapPerkMult - 1) * 100).toFixed(2)}%`;
@@ -987,14 +1120,15 @@ export function AllMapsRoute({ colors, Badge, getIconUrl }) {
         <div style={{ fontSize: 13, color: colors.muted, marginTop: 4 }}>Click a map to see full perk details</div>
       </div>
 
+      <ActionBar
+        onMax={setAllMax}
+        onClear={() => { const empty = { runes: "", mastery: "", ultimus: "" }; setMpLevels(empty); localStorage.setItem("mapPerkUpgrades", JSON.stringify(empty)); toggleWave35k(false); toggleAllIcons(false); }}
+      />
+
       <div style={{ marginBottom: 20, display: "inline-block", minWidth: isMobile ? "100%" : 320 }}>
         <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
             <span style={{ fontWeight: 700, fontSize: 14, color: colors.text }}>Map Perk Upgrades</span>
-            <div style={{ display: "flex", gap: 6 }}>
-              <button onClick={setAllMax} style={{ background: colors.accent + "22", border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-              <button onClick={() => { const empty = { runes: "", mastery: "", ultimus: "" }; setMpLevels(empty); localStorage.setItem("mapPerkUpgrades", JSON.stringify(empty)); toggleWave35k(false); }} style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-            </div>
           </div>
 
           {MAP_PERK_UPGRADE_SOURCES.map((source) => {
@@ -1019,6 +1153,11 @@ export function AllMapsRoute({ colors, Badge, getIconUrl }) {
               <input type="checkbox" checked={wave35k} onChange={(event) => toggleWave35k(event.target.checked)} style={{ width: 15, height: 15, cursor: "pointer", accentColor: colors.accent }} />
               <span style={{ fontSize: 13, color: colors.muted }}>Wave 35k+ Challenge on all 7 Maps</span>
               <span style={{ fontSize: 13, fontWeight: 700, color: wave35k ? colors.positive : colors.muted, marginLeft: "auto" }}>+10%</span>
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
+              <input type="checkbox" checked={allIcons} onChange={(event) => toggleAllIcons(event.target.checked)} style={{ width: 15, height: 15, cursor: "pointer", accentColor: colors.accent }} />
+              <span style={{ fontSize: 13, color: colors.muted }}>Unlock All Leaderboard Icons</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: allIcons ? colors.positive : colors.muted, marginLeft: "auto" }}>+10%</span>
             </label>
           </div>
 
@@ -1264,4 +1403,4 @@ export function AllMasteriesRoute({ colors, Badge, getIconUrl }) {
       {selectedHero && <MasteryModal hero={selectedHero} onClose={() => setSelectedHero(null)} colors={colors} getIconUrl={getIconUrl} />}
     </div>
   );
-}
+}

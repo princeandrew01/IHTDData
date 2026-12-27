@@ -190,6 +190,18 @@
         "icon": "_planet.png",
         "bgColor": "#6E00A2",
         "borderColor": "#AF00FF"
+      },
+      {
+        "id": "divine_energy_chance",
+        "name": "Divine Energy Chance",
+        "statKey": "divine_energy_chance",
+        "statAmt": 1,
+        "maxLevel": 5,
+        "baseCost": 15,
+        "stopCostIncreaseAt": 5,
+        "icon": "_energy2_divine.png",
+        "bgColor": "#037D03",
+        "borderColor": "#09D109"
       }
     ],
     "Bosses": [

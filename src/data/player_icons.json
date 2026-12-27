@@ -1310,12 +1310,12 @@
       {
         "id": "mastery2",
         "name": "5% Ultra Crit Chance",
-        "icon": "_critChanceUltra.png",
+        "icon": "_critDmgUltra.png",
         "costCurrency": "masteryPts",
         "cost": 20.0,
         "rewardUnit": "Ultra Crit Chance",
         "reward": 5,
-        "rewardIcon": "_critChanceUltra.png",
+        "rewardIcon": "_critDmgUltra.png",
         "rewardBgColor": "#770000",
         "rewardBorderColor": "#C80000"
       },

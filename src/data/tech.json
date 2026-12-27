@@ -23,7 +23,8 @@
         "icon": "_dps.png",
         "bgColor": "#960000",
         "borderColor": "#FF0000",
-        "treeRow": 1
+        "treeRow": 1,
+        "capCost": 25
       },
       {
         "id": "enemy_hp",
@@ -89,7 +90,8 @@
         "bgColor": "#999900",
         "borderColor": "#FFFF00",
         "parent": "damage_i",
-        "treeRow": 2
+        "treeRow": 2,
+        "capCost": 50
       },
       {
         "id": "spell_cooldown",
@@ -133,7 +135,8 @@
         "bgColor": "#6E00A2",
         "borderColor": "#AF00FF",
         "parent": "kill_gold_i",
-        "treeRow": 3
+        "treeRow": 3,
+        "capCost": 100
       },
       {
         "id": "attack_speed",
@@ -177,7 +180,8 @@
         "bgColor": "#0A6899",
         "borderColor": "#19AFFF",
         "parent": "kill_gold_i",
-        "treeRow": 3
+        "treeRow": 3,
+        "capCost": 100
       },
       {
         "id": "crit_chance",
@@ -195,7 +199,7 @@
             "levelRequired": 1
           }
         ],
-        "icon": "_critChance2.png",
+        "icon": "_critDmg_2.png",
         "bgColor": "#994B00",
         "borderColor": "#FF8000",
         "parent": "enemy_hp",
@@ -445,7 +449,8 @@
         "bgColor": "#999900",
         "borderColor": "#FFFF00",
         "parent": "boss_exp",
-        "treeRow": 6
+        "treeRow": 6,
+        "capCost": 1250
       },
       {
         "id": "energy_income_i",
@@ -493,7 +498,8 @@
         "bgColor": "#960000",
         "borderColor": "#FF0000",
         "parent": "boss_damage",
-        "treeRow": 6
+        "treeRow": 6,
+        "capCost": 1250
       },
       {
         "id": "max_game_speed",
@@ -576,6 +582,30 @@
         "bgColor": "#770000",
         "borderColor": "#C80000",
         "treeRow": 8
+      },
+      {
+        "id": "divine_gold_chance",
+        "name": "Divine Gold Chance",
+        "statKey": "divine_gold_chance",
+        "waveReq": 70000,
+        "statAmt": 1,
+        "maxLevel": 10,
+        "baseCost": 50000,
+        "multCost": 1,
+        "tree": "Tech",
+        "unlockRequirements": [
+          {
+            "id": "wave_perk_rerolls",
+            "levelRequired": 5
+          },
+          {
+            "id": "supreme_shadow_chance",
+            "levelRequired": 2
+          }
+        ],
+        "icon": "_coin_divine.png",
+        "bgColor": "#848305",
+        "borderColor": "#DDDD10"
       }
     ],
     "Supreme Tech": [
@@ -622,7 +652,8 @@
         "icon": "_planet.png",
         "bgColor": "#6E00A2",
         "borderColor": "#AF00FF",
-        "treeRow": 1
+        "treeRow": 1,
+        "capCost": 25
       },
       {
         "id": "kill_gold_i_bonus",
@@ -975,7 +1006,8 @@
         "bgColor": "#960000",
         "borderColor": "#FF0000",
         "parent": "boss_exp_max",
-        "treeRow": 7
+        "treeRow": 7,
+        "capCost": 125
       },
       {
         "id": "damage_ii_bonus",
@@ -1085,7 +1117,8 @@
         "bgColor": "#999900",
         "borderColor": "#FFFF00",
         "parent": "damage_iii",
-        "treeRow": 8
+        "treeRow": 8,
+        "capCost": 125
       },
       {
         "id": "milestone_bonus",
@@ -1116,6 +1149,26 @@
         "borderColor": "#FFFF00",
         "parent": "boss_rush_waves",
         "treeRow": 9
+      },
+      {
+        "id": "divine_exp_amount",
+        "name": "Divine Exp Amount",
+        "statKey": "divine_exp_amount",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 250,
+        "multCost": 1,
+        "tree": "Supreme Tech",
+        "unlockRequirements": [
+          {
+            "id": "milestone_bonus",
+            "levelRequired": 10
+          }
+        ],
+        "icon": "_exp_divine.png",
+        "bgColor": "#00517F",
+        "borderColor": "#008DD9"
       }
     ]
   }

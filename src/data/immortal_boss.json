@@ -45,6 +45,8 @@
     }
   ],
 
+  "master": {"name": "Master League", "color": "#C77DFF", "entryBestDamage": 2146000000, "damageCap": 2147483647, "personalGoalStep": 250000000, "bracketGoalStep": 200000000, "master2PersonalTier": 4, "modifiers": [{"id": "none", "label": "No immunity", "goalMultiplier": 1.2}, {"id": "immuneMelee", "label": "Melee", "goalMultiplier": 0.25}, {"id": "immuneMage", "label": "Mage", "goalMultiplier": 0.5}, {"id": "immuneRange", "label": "Range", "goalMultiplier": 0.03}]},
+
   "immuneModifier": {
     "note": "Rotates each event (Tue → Sat → Tue → …). Cycle: immuneMelee → immuneMage → immuneRange → none → repeat. Server-controlled via pvpBossVersionId. Applied via pvpBossModifier field on PvpWeeklyBossPanel.",
     "enum": ["none", "immuneMelee", "immuneMage", "immuneRange"],
@@ -73,8 +75,8 @@
   },
 
   "rewardTrophies": {
-    "note": "Trophy rewards scale with the player's tournament tier (1–35, same tier system as tournament_brackets.json) and their personal getTournTrophies() multiplier. Source: getMaxRewardTrophy() + getMinRewardTrophy() in PvpWeeklyBossPanel.cs. Verified against in-game screenshots.",
-    "tierParam": "tournament tier (1–35) — NOT the 4-league number",
+    "note": "Trophy rewards scale with the player's tournament tier (1–50, same tier system as tournament_brackets.json) and their personal getTournTrophies() multiplier. Source: getMaxRewardTrophy() + getMinRewardTrophy() in PvpWeeklyBossPanel.cs. Verified against in-game screenshots.",
+    "tierParam": "tournament tier (1–50) — NOT the 4-league number",
     "ranksCount": 8,
     "rankFormulas": {
       "note": "rank is 1-indexed (1 = 1st place, 8 = last). Compute max and min first, then interpolate.",

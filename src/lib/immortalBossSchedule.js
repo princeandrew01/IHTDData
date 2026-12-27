@@ -12,21 +12,20 @@ export const IMMORTAL_BOSS_ITEMS = [
 ];
 
 export const IMMORTAL_BOSS_LEAGUES = [
-  { id: "bronze",  name: "Bronze",        color: "#CD7F32" },
-  { id: "silver",  name: "Silver / Gold", color: "#C0C0C0" },
-  { id: "diamond", name: "Diamond",       color: "#40FFFF" },
+  { id: "bronze",  name: "Bronze",  color: "#CD7F32" },
+  { id: "silver",  name: "Silver",  color: "#C0C0C0" },
+  { id: "gold",    name: "Gold",    color: "#FFD700" },
+  { id: "diamond", name: "Diamond", color: "#40FFFF" },
+  { id: "master",  name: "Master",  color: "#C77DFF" },
 ];
 
+// One entry per league, saying what the event's immunity means there.
 export function getLeagueRows(bossKey) {
-  if (bossKey === "none") {
-    return IMMORTAL_BOSS_LEAGUES.map((l) => ({ ...l, note: "No class immunity active" }));
-  }
   const cls = bossKey.charAt(0).toUpperCase() + bossKey.slice(1);
-  return [
-    { ...IMMORTAL_BOSS_LEAGUES[0], note: `${cls} heroes are unaffected` },
-    { ...IMMORTAL_BOSS_LEAGUES[1], note: `${cls} heroes deal 50% reduced damage` },
-    { ...IMMORTAL_BOSS_LEAGUES[2], note: `${cls} heroes cannot attack` },
-  ];
+  const notes = bossKey === "none"
+    ? { bronze: "No immunity", silver: "No immunity", gold: "No immunity", diamond: "No immunity", master: "Skills and spells only" }
+    : { bronze: "No effect", silver: `${cls} −50% damage`, gold: `${cls} −50% damage`, diamond: `${cls} immune`, master: `${cls} only` };
+  return IMMORTAL_BOSS_LEAGUES.map((league) => ({ ...league, note: notes[league.id] }));
 }
 
 function positiveModulo(value, modulus) {

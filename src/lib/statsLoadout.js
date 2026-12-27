@@ -302,8 +302,15 @@ export function spellCostEntry(level, item) {
   return { type: "energy", cost };
 }
 
+// Steep end-game upgrades go far past what a normal number can hold, so they are kept exact.
+function isExactEndgame(item, sectionFormula) {
+  return (item.costFormula ?? sectionFormula) === "exponential_endgame"
+    && Number.isInteger(item.baseCost) && Number.isInteger(item.multiCost);
+}
+
 function usesBigInt(item, sectionFormula) {
-  if (item.hasLinearMult) return false;
+  if (item.levelCosts || isExactEndgame(item, sectionFormula)) return true;
+  if (item.hasLinearMult || item.expGrowth) return false;
   const formula = item.costFormula ?? sectionFormula;
   if (formula === "spell") {
     return true;
@@ -318,12 +325,55 @@ function usesBigInt(item, sectionFormula) {
 }
 
 function prestigeBreakpointMult(level, maxLevel) {
-  const bp1 = Math.ceil(maxLevel * 0.5);
-  const bp2 = Math.ceil(maxLevel * 0.8);
+  const bp1 = Math.round(maxLevel * 0.5);
+  const bp2 = Math.round(maxLevel * 0.8);
   return level >= bp2 ? 24 : level >= bp1 ? 3 : 1;
 }
 
+// Highest price a single level can reach, for upgrades that stop getting more expensive.
+function levelCostCap(level, item) {
+  if (item.capCostAbove && level > item.capCostAbove.level) return item.capCostAbove.cost;
+  return item.capCost;
+}
+
 export function costAtLevel(level, item, sectionFormula) {
+  if (item.levelCosts) return BigInt(item.levelCosts[level - 1] ?? 0);
+  if (item.costStepEvery) return BigInt(item.baseCost) * BigInt(1 + Math.floor(level / item.costStepEvery));
+
+  let source = item;
+  if (item.expGrowth) {
+    const { base, per, max } = item.expGrowth;
+    source = { ...item, multiCost: base + Math.min(level / per, max) };
+  }
+
+  const cost = uncappedCostAtLevel(level, source, sectionFormula);
+  const cap = levelCostCap(level, item);
+  if (cap === undefined) return cost;
+  if (typeof cost === "bigint") return cost < BigInt(cap) ? cost : BigInt(cap);
+  return Math.min(cost, cap);
+}
+
+// Total of every level up to maxLevel for upgrades with their own price rules.
+export function specialTotalCost(item, sectionFormula) {
+  const endgame = item.hasLinearMult && isExactEndgame(item, sectionFormula);
+  if (!endgame && !item.levelCosts && !item.costStepEvery && !item.expGrowth && item.capCost === undefined) return null;
+  const { maxLevel } = item;
+  let total = usesBigInt(item, sectionFormula) || item.costStepEvery ? 0n : 0;
+  for (let level = 1; level <= maxLevel; level += 1) {
+    const cost = costAtLevel(level, item, sectionFormula);
+    total += typeof total === "bigint" ? BigInt(cost) : Number(cost);
+    const cap = levelCostCap(level, item);
+    if (cap !== undefined && !item.costStepEvery && Number(cost) >= cap) {
+      // Every level up to the next cap change costs the same, so add them in one step.
+      const end = item.capCostAbove && level <= item.capCostAbove.level ? Math.min(maxLevel, item.capCostAbove.level) : maxLevel;
+      total += typeof total === "bigint" ? BigInt(cost) * BigInt(end - level) : Number(cost) * (end - level);
+      level = end;
+    }
+  }
+  return total;
+}
+
+function uncappedCostAtLevel(level, item, sectionFormula) {
   const formula = item.costFormula ?? sectionFormula;
   const { baseCost, multiCost, stopCostIncreaseAt } = item;
 
@@ -334,6 +384,12 @@ export function costAtLevel(level, item, sectionFormula) {
   if (formula === "spell") {
     const entry = spellCostEntry(level, item);
     return entry.type === "energy" ? entry.cost : 0n;
+  }
+
+  if (item.hasLinearMult && isExactEndgame(item, sectionFormula)) {
+    const itemMaxLevel = item.maxLevel ?? DEFAULT_FALLBACK_MAX_LEVEL;
+    const price = BigInt(baseCost) * BigInt(multiCost) ** BigInt(level - 1) * BigInt(prestigeBreakpointMult(level, itemMaxLevel));
+    return itemMaxLevel > 999 && level > 1 ? (price * BigInt(1000 + level)) / 1000n : price;
   }
 
   if (formula === "hero_attr") {

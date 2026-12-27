@@ -1,7 +1,9 @@
+import { useMapPerkChallenges } from "../lib/mapPerkChallenges";
+import { ActionBar } from "../components/ActionBar.jsx";
 import { useMemo, useState } from "react";
 import { getWeeklyBonusEvents, formatEventDate, ALL_BONUS_EVENT_DEFS } from "../lib/weeklyBonusEvents";
 import { COMMUNITY_EVENT_ITEMS, getCommunityEventsInRange } from "../lib/communityEvents";
-import { IMMORTAL_BOSS_ITEMS, getImmortalBossEventsInRange, getLeagueRows } from "../lib/immortalBossSchedule";
+import { IMMORTAL_BOSS_ITEMS, getImmortalBossEventsInRange, getLeagueRows, IMMORTAL_BOSS_LEAGUES } from "../lib/immortalBossSchedule";
 
 import challengesData from "../data/challenges.json";
 import playerBgData from "../data/player_backgrounds.json";
@@ -325,7 +327,8 @@ function WavePerkModal({ item, multiplier, onClose, colors, getIconUrl }) {
 }
 
 const WAVE_PERK_EFFECT_SOURCES = [
-  { key: "runes", label: "Runes", statAmt: 2, maxLevel: 10, icon: "_rune_2.png" },
+  { key: "runes", label: "Runes I", statAmt: 2, maxLevel: 10, icon: "_rune_2.png" },
+  { key: "runes2", label: "Runes II", statAmt: 2, maxLevel: 10, icon: "_rune_2.png" },
   { key: "mastery", label: "Mastery", statAmt: 5, maxLevel: 5, icon: "_mastery_2.png" },
   { key: "tickets", label: "Tickets", statAmt: 2, maxLevel: 10, icon: "_ticket.png" },
   { key: "tournament", label: "Tournament", statAmt: 2, maxLevel: 10, icon: "_tournPts.png" },
@@ -361,6 +364,8 @@ export function WavePerksView({ colors, getIconUrl, isMobile, rarityColors, mapP
     } catch {}
     return { runes: "", mastery: "", ultimus: "" };
   });
+
+  const challenges = useMapPerkChallenges();
 
   function setLevel(key, value) {
     setLevels((previous) => {
@@ -412,7 +417,7 @@ export function WavePerksView({ colors, getIconUrl, isMobile, rarityColors, mapP
   const mapPerkMult = mapPerkUpgradeSources.reduce((accumulator, upgrade) => {
     const level = Math.min(Math.max(0, parseInt(mpLevels[upgrade.id], 10) || 0), upgrade.maxLevel);
     return accumulator * (1 + (upgrade.statAmt * level) / 100);
-  }, 1);
+  }, 1) * challenges.multiplier;
 
   const snowLv = Math.min(Math.max(0, parseInt(snowLevel, 10) || 0), SNOW_FORT_WPE.maxLevel);
   const snowRaw = snowLv > 0 ? (SNOW_FORT_WPE.baseAmt + SNOW_FORT_WPE.statAmt * snowLv) / 100 : 0;
@@ -459,15 +464,30 @@ export function WavePerksView({ colors, getIconUrl, isMobile, rarityColors, mapP
         <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Wave Perks</div>
       </div>
 
+      <ActionBar
+        onMax={() => {
+          setAllMax();
+          challenges.setAll(true);
+                  const next = Object.fromEntries(mapPerkUpgradeSources.map((upgrade) => [upgrade.id, String(upgrade.maxLevel)]));
+                  setMpLevels(next);
+                  localStorage.setItem("mapPerkUpgrades", JSON.stringify(next));
+        }}
+        onClear={() => {
+          clearAll();
+          challenges.setAll(false);
+          {
+                  const next = Object.fromEntries(mapPerkUpgradeSources.map((upgrade) => [upgrade.id, ""]));
+                  setMpLevels(next);
+                  localStorage.setItem("mapPerkUpgrades", JSON.stringify(next));
+          }
+        }}
+      />
+
       <div style={{ display: "flex", flexWrap: "wrap", gap: 16, marginBottom: 20, alignItems: "flex-start" }}>
         <div style={{ minWidth: isMobile ? "100%" : 320 }}>
           <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
               <span style={{ fontWeight: 700, fontSize: 14, color: colors.text }}>Wave Perk Effect</span>
-              <div style={{ display: "flex", gap: 6 }}>
-                <button onClick={setAllMax} style={{ background: `${colors.accent}22`, border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-                <button onClick={clearAll} style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-              </div>
             </div>
 
             {WAVE_PERK_EFFECT_SOURCES.map((source) => {
@@ -518,18 +538,6 @@ export function WavePerksView({ colors, getIconUrl, isMobile, rarityColors, mapP
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
               <img src={getIconUrl("Icon_Map_0.png")} alt="" style={{ width: 20, height: 20, objectFit: "contain" }} />
               <span style={{ fontWeight: 700, fontSize: 14, color: colors.text }}>Map Perk Upgrades</span>
-              <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
-                <button onClick={() => {
-                  const next = Object.fromEntries(mapPerkUpgradeSources.map((upgrade) => [upgrade.id, String(upgrade.maxLevel)]));
-                  setMpLevels(next);
-                  localStorage.setItem("mapPerkUpgrades", JSON.stringify(next));
-                }} style={{ background: `${colors.accent}22`, border: `1px solid ${colors.accent}44`, color: colors.accent, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Max</button>
-                <button onClick={() => {
-                  const next = Object.fromEntries(mapPerkUpgradeSources.map((upgrade) => [upgrade.id, ""]));
-                  setMpLevels(next);
-                  localStorage.setItem("mapPerkUpgrades", JSON.stringify(next));
-                }} style={{ background: "transparent", border: `1px solid ${colors.border}`, color: colors.muted, borderRadius: 6, padding: "2px 12px", fontFamily: "inherit", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>Clear</button>
-              </div>
             </div>
 
             {mapPerkUpgradeSources.map((upgrade) => {
@@ -549,6 +557,14 @@ export function WavePerksView({ colors, getIconUrl, isMobile, rarityColors, mapP
                 </div>
               );
             })}
+
+            {challenges.options.map((option) => (
+              <label key={option.key} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 7, cursor: "pointer" }}>
+                <input type="checkbox" checked={option.checked} onChange={(event) => option.set(event.target.checked)} style={{ width: 15, height: 15, cursor: "pointer" }} />
+                <span style={{ fontSize: 13, color: colors.muted }}>{option.label}</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: option.checked ? colors.positive : colors.muted, marginLeft: "auto" }}>+10%</span>
+              </label>
+            ))}
 
             <div style={{ borderTop: `1px solid ${colors.border}44`, marginTop: 6, paddingTop: 6 }}>
               <span style={{ fontSize: 13, color: colors.muted }}>Map perk multiplier: </span>
@@ -874,53 +890,32 @@ export function ImmortalScheduleView({ colors }) {
       {events.length === 0 ? (
         <div style={{ color: colors?.muted ?? "#8aa3c0", fontSize: 14, padding: "20px 0" }}>No events in the selected range.</div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(120px, 150px) 1fr", gap: "2px 0" }}>
-          {events.map((ev) => {
-            const leagueRows = getLeagueRows(ev.key);
-            const cellBase = {
-              borderTop: `1px solid ${colors?.border ?? "#1e3a5f"}44`,
-              padding: "12px 14px",
-              background: `${ev.accentColor}0a`,
-            };
-            return [
-              <div
-                key={`${ev.instanceKey}-date`}
-                style={{
-                  ...cellBase,
-                  borderLeft: `3px solid ${ev.accentColor}`,
-                  borderRadius: "10px 0 0 10px",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 4,
-                  justifyContent: "center",
-                }}
-              >
-                <div style={{ fontSize: 11, fontWeight: 800, color: ev.accentColor, textTransform: "uppercase", letterSpacing: "0.07em" }}>{ev.day}</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: colors?.text ?? "#e8eaf0" }}>{formatEventDate(ev.startMs)}</div>
-              </div>,
-              <div
-                key={`${ev.instanceKey}-detail`}
-                style={{
-                  ...cellBase,
-                  borderRadius: "0 10px 10px 0",
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 8,
-                  justifyContent: "center",
-                }}
-              >
-                <div style={{ fontSize: 14, fontWeight: 800, color: ev.accentColor }}>{ev.label}</div>
-                <div style={{ display: "grid", gap: 4 }}>
-                  {leagueRows.map((row) => (
-                    <div key={row.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      <span style={{ fontSize: 11, fontWeight: 800, color: row.color, flexShrink: 0, minWidth: 80 }}>{row.name}</span>
-                      <span style={{ fontSize: 12, color: colors?.muted ?? "#8aa3c0" }}>{row.note}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>,
-            ];
-          })}
+        <div style={{ overflowX: "auto", border: `1px solid ${colors?.border ?? "#1e3a5f"}`, borderRadius: 10 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 640 }}>
+            <thead>
+              <tr style={{ background: colors?.panel ?? "#0d1b2a" }}>
+                {[{ id: "date", name: "Date" }, ...IMMORTAL_BOSS_LEAGUES].map((column) => (
+                  <th key={column.id} style={{ padding: "10px 12px", textAlign: "left", fontSize: 11, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.06em", color: column.color ?? colors?.muted ?? "#8aa3c0", borderBottom: `1px solid ${colors?.border ?? "#1e3a5f"}` }}>{column.name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((ev) => {
+                const cell = { padding: "10px 12px", borderBottom: `1px solid ${colors?.border ?? "#1e3a5f"}44` };
+                return (
+                  <tr key={ev.instanceKey} style={{ background: `${ev.accentColor}0a` }}>
+                    <td style={{ ...cell, borderLeft: `3px solid ${ev.accentColor}`, whiteSpace: "nowrap" }}>
+                      <div style={{ fontSize: 11, fontWeight: 800, color: ev.accentColor, textTransform: "uppercase", letterSpacing: "0.07em" }}>{ev.day}</div>
+                      <div style={{ fontWeight: 700, color: colors?.text ?? "#e8eaf0" }}>{formatEventDate(ev.startMs)}</div>
+                    </td>
+                    {getLeagueRows(ev.key).map((row) => (
+                      <td key={row.id} style={{ ...cell, color: colors?.text ?? "#e8eaf0" }}>{row.note}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

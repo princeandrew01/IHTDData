@@ -41,7 +41,7 @@
         "statAmt": 1,
         "maxLevel": 10,
         "baseCost": 15,
-        "icon": "_critChance2.png",
+        "icon": "_critDmg_2.png",
         "bgColor": "#994B00",
         "borderColor": "#FF8000"
       },
@@ -65,7 +65,7 @@
         "statAmt": 1,
         "maxLevel": 10,
         "baseCost": 75,
-        "icon": "_critChanceSuper.png",
+        "icon": "_critDmgSuper.png",
         "bgColor": "#843800",
         "borderColor": "#E16400"
       },
@@ -275,6 +275,54 @@
         "icon": "_expUltra.png",
         "bgColor": "#00517F",
         "borderColor": "#008DD9"
+      },
+      {
+        "id": "golden_mage_chance",
+        "name": "Golden Mage Chance",
+        "statKey": "golden_mage_chance",
+        "waveReq": 30000,
+        "statAmt": 1,
+        "maxLevel": 10,
+        "baseCost": 500,
+        "icon": "_boss.png",
+        "bgColor": "#790000",
+        "borderColor": "#C80000"
+      },
+      {
+        "id": "golden_goblin_chance",
+        "name": "Golden Goblin Chance",
+        "statKey": "golden_goblin_chance",
+        "waveReq": 30000,
+        "statAmt": 2,
+        "maxLevel": 10,
+        "baseCost": 250,
+        "icon": "_boss.png",
+        "bgColor": "#790000",
+        "borderColor": "#C80000"
+      },
+      {
+        "id": "golden_trainer_chance",
+        "name": "Golden Trainer Chance",
+        "statKey": "golden_trainer_chance",
+        "waveReq": 30000,
+        "statAmt": 1,
+        "maxLevel": 10,
+        "baseCost": 500,
+        "icon": "_boss.png",
+        "bgColor": "#790000",
+        "borderColor": "#C80000"
+      },
+      {
+        "id": "divine_gold_amount",
+        "name": "Divine Gold Amount",
+        "statKey": "divine_gold_amount",
+        "waveReq": 70000,
+        "statAmt": 10,
+        "maxLevel": 10,
+        "baseCost": 1500,
+        "icon": "_coin_divine.png",
+        "bgColor": "#848305",
+        "borderColor": "#DDDD10"
       }
     ],
     "Ultra Bosses": [
@@ -337,6 +385,30 @@
         "icon": "_chest.png",
         "bgColor": "#008900",
         "borderColor": "#00DE00"
+      },
+      {
+        "id": "ultra_boss_damage",
+        "name": "Ultra Boss Damage",
+        "statKey": "ultra_boss_damage",
+        "waveReq": 35000,
+        "statAmt": 50,
+        "maxLevel": 10,
+        "baseCost": 300,
+        "icon": "_star.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00"
+      },
+      {
+        "id": "runemaster_spawns",
+        "name": "Runemaster Spawns",
+        "statKey": "runemaster_spawns",
+        "waveReq": 55000,
+        "statAmt": 1,
+        "maxLevel": 3,
+        "baseCost": 2500,
+        "icon": "_runeMaster1.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00"
       }
     ],
     "Progress": [

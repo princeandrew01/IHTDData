@@ -18,12 +18,6 @@
           "isGlobal": false
         },
         {
-          "stat": "range",
-          "amount": -25,
-          "isPercent": true,
-          "isGlobal": false
-        },
-        {
           "stat": "killGold",
           "amount": -25,
           "isPercent": true,
@@ -38,18 +32,12 @@
       "bonuses": [
         {
           "stat": "range",
-          "amount": 25,
+          "amount": 30,
           "isPercent": true,
           "isGlobal": false
         },
         {
           "stat": "attackSpeed",
-          "amount": -25,
-          "isPercent": true,
-          "isGlobal": false
-        },
-        {
-          "stat": "skillCooldown",
           "amount": -25,
           "isPercent": true,
           "isGlobal": false
@@ -72,12 +60,6 @@
           "amount": -25,
           "isPercent": true,
           "isGlobal": false
-        },
-        {
-          "stat": "range",
-          "amount": -25,
-          "isPercent": true,
-          "isGlobal": false
         }
       ]
     },
@@ -94,13 +76,7 @@
         },
         {
           "stat": "damage",
-          "amount": -50,
-          "isPercent": true,
-          "isGlobal": false
-        },
-        {
-          "stat": "rankExp",
-          "amount": -25,
+          "amount": -35,
           "isPercent": true,
           "isGlobal": false
         }
@@ -119,7 +95,7 @@
         },
         {
           "stat": "damage",
-          "amount": -50,
+          "amount": 25,
           "isPercent": true,
           "isGlobal": false
         },
@@ -143,8 +119,8 @@
           "isGlobal": false
         },
         {
-          "stat": "damage",
-          "amount": -50,
+          "stat": "skillCooldown",
+          "amount": -10,
           "isPercent": true,
           "isGlobal": false
         },
@@ -163,18 +139,18 @@
       "bonuses": [
         {
           "stat": "critDamage",
-          "amount": 50,
+          "amount": 75,
           "isPercent": true,
           "isGlobal": false
         },
         {
           "stat": "critChance",
-          "amount": 10,
+          "amount": 15,
           "isPercent": true,
           "isGlobal": false
         },
         {
-          "stat": "range",
+          "stat": "attackSpeed",
           "amount": -25,
           "isPercent": true,
           "isGlobal": false
@@ -250,7 +226,7 @@
         },
         {
           "stat": "skillCooldown",
-          "amount": -40,
+          "amount": 40,
           "isPercent": true,
           "isGlobal": false
         }
@@ -418,7 +394,7 @@
         },
         {
           "stat": "skillCooldown",
-          "amount": -50,
+          "amount": 50,
           "isPercent": true,
           "isGlobal": false
         }

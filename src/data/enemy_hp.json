@@ -66,12 +66,13 @@
     "techBoss": "separate — uses DataManager.techBossHp_big (Alien boss system)",
     "techBoss_supreme": "DataManager.techBossHp_big × 1000 (Supreme Alien variant)",
     "pvpBoss": "int.MaxValue (Immortal Boss — HP managed server-side)",
-    "goldenVariant": 1.1
+    "goldenVariant": 1.1,
+    "runemasterBoss": 100000.0
   },
   "playerStats": {
     "enemy_hp_scaling": {
       "appliesIn": "perWave",
-      "formula": "num12 = (1 - masteryLevels * 0.005) * (1 - ultimusLevels * 0.005)",
+      "formula": "num12 = (1 - masteryLevels * 0.005) * (1 - ultimusLevels * 0.005) * (1 - runemasterRuneLevels * 0.005)",
       "sources": [
         {
           "file": "mastery",
@@ -84,12 +85,18 @@
           "statKey": "enemy_hp_scaling",
           "maxLevel": 10,
           "amtPerLevel": 0.005
+        },
+        {
+          "file": "runes",
+          "statKey": "enemy_hp_scaling",
+          "maxLevel": 10,
+          "amtPerLevel": 0.005
         }
       ]
     },
     "enemy_hp": {
       "appliesIn": "postSimulation",
-      "formula": "hp *= (1 - researchLevels * 0.03) * (1 - techLevels * 0.03) * (1 - runeLevels * 0.03)",
+      "formula": "hp *= (1 - researchLevels * 0.03) * (1 - techLevels * 0.03) * (1 - runeLevels * 0.03) * (1 - 0.05 * wavePerkStacks * wavePerkEffect) * (0.9 with the player icon)",
       "note": "Each source is its own multiplicative factor. Tech base max = 15; Supreme Tech 'enemy_hp_max' upgrade extends it by up to 10 extra levels (same 3% rate). Combined tech cap = 25 levels.",
       "sources": [
         {
@@ -101,7 +108,7 @@
         {
           "file": "tech",
           "statKey": "enemy_hp",
-          "maxLevel": 15,
+          "maxLevel": 25,
           "amtPerLevel": 0.03,
           "maxLevelExtension": {
             "file": "tech",
@@ -121,7 +128,7 @@
   },
   "wave_skip_chance": {
     "note": "Chance (%) to skip the HP growth step entirely for a wave, keeping enemies at the previous wave's HP. Formula (from KGBOFBPEODO): chance = tournamentLevels * 0.5 + runeLevels * 0.1. Only triggers on new highest-wave exploration, not on replayed waves.",
-    "formula": "chance% = tournamentLevels * 0.5 + runeLevels * 0.1",
+    "formula": "chance% = tournamentLevels * 0.5 + runeLevels * 0.1 + 1 (Font Color 18 unlocked)",
     "sources": [
       {
         "file": "tournament",
@@ -136,6 +143,13 @@
         "maxLevel": 25,
         "amtPerLevel": 0.1,
         "maxChance": 2.5
+      },
+      {
+        "file": "player_fonts",
+        "statKey": "color18",
+        "maxLevel": 1,
+        "amtPerLevel": 1,
+        "maxChance": 1.0
       }
     ]
   }

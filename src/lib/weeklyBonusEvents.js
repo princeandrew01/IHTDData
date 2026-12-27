@@ -8,12 +8,12 @@ function positiveModulo(value, modulus) {
 // Single 5-event cycle in order — both Wednesday and Weekend slots pull from this list
 export const BONUS_EVENTS = [
   {
-    key: "synergy_milestone",
-    label: "Synergy & Milestone Bonus",
-    accentColor: "#6dde6d",
+    key: "ultra_boss",
+    label: "Ultra Boss Bonus",
+    accentColor: "#ff6b4a",
     bonuses: [
-      { label: "Synergy Bonus", value: "+10%", color: "#6dde6d" },
-      { label: "Milestone Bonus", value: "+25%", color: "#f5a623" },
+      { label: "Ultra Boss Cooldown", value: "-25%", color: "#ff6b4a" },
+      { label: "Ultra Boss Rewards", value: "+15%", color: "#f5a623" },
     ],
   },
   {

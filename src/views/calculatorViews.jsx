@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import combatStylesData from "../data/combat_styles.json";
 import enemyHpData from "../data/enemy_hp.json";
+import { ActionBar } from "../components/ActionBar.jsx";
 import {
   createDefaultResourceOptimizerRows,
   formatResourceOptimizerInput,
@@ -125,6 +126,26 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     };
   });
 
+  // Wave perk, player icon and font inputs. Wave perk levels start from the values saved on the map and wave perk pages.
+  const extraDefaults = useMemo(() => {
+    const read = (key) => {
+      try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+    };
+    const perk = read("wavePerkEffectLevels");
+    const map = read("mapPerkUpgrades");
+    return {
+      runemaster: "0", stacks: "0", wpRunes: perk.runes || "0", wpRunes2: "0", wpMastery: perk.mastery || "0",
+      wpTickets: perk.tickets || "0", wpTournament: perk.tournament || "0", wpSynergy: "0", snow: "0",
+      mapRunes: map.runes || "0", mapMastery: map.mastery || "0", mapUltimus: map.ultimus || "0",
+      icon: false, font: false, ...savedInputs.extra,
+    };
+  }, [savedInputs]);
+  const [extraInput, setExtraInput] = useState(extraDefaults);
+  const [extra, setExtra] = useState(extraDefaults);
+  const setField = (key) => (value) => setExtraInput((current) => ({ ...current, [key]: value }));
+  const runemasterMax = enemy_hp_scaling.sources[2].maxLevel;
+  const level = (values, key, max) => Math.min(Math.max(parseInt(values[key], 10) || 0, 0), max);
+
   function clamp(value, max) {
     return Math.min(Math.max(parseInt(value, 10) || 0, 0), max);
   }
@@ -149,8 +170,10 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     setTournSkipInput(String(tournSkip));
     setRunesSkipInput(String(runesSkip));
     setParams(next);
+    setExtra(extraInput);
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      extra: extraInput,
       wave: String(wave),
       mastery: String(mastery),
       ultimus: String(ultimus),
@@ -172,7 +195,42 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     setTournSkipInput("0");
     setRunesSkipInput("0");
     setParams({ wave: 100, mastery: 0, ultimus: 0, research: 0, tech: 0, runes: 0, tournSkip: 0, runesSkip: 0 });
+    const cleared = Object.fromEntries(Object.entries(extraDefaults).map(([key, value]) => [key, typeof value === "boolean" ? false : "0"]));
+    setExtraInput(cleared);
+    setExtra(cleared);
     localStorage.removeItem(STORAGE_KEY);
+  }
+
+  // Sets every upgrade to its limit. Wave and hero synergy % have no fixed limit, so they stay as entered.
+  function maxAll() {
+    const upgrades = {
+      mastery: enemy_hp_scaling.sources[0].maxLevel,
+      ultimus: enemy_hp_scaling.sources[1].maxLevel,
+      research: enemy_hp.sources[0].maxLevel,
+      tech: enemy_hp.sources[1].maxLevel,
+      runes: enemy_hp.sources[2].maxLevel,
+      tournSkip: wave_skip.sources[0].maxLevel,
+      runesSkip: wave_skip.sources[1].maxLevel,
+    };
+    const wave = Math.max(1, parseInt(waveInput, 10) || 1);
+    const nextExtra = {
+      ...extraInput,
+      runemaster: String(runemasterMax), stacks: "5", wpRunes: "10", wpRunes2: "10", wpMastery: "5", wpTickets: "10",
+      wpTournament: "10", snow: "5", mapRunes: "15", mapMastery: "5", mapUltimus: "15", icon: true, font: true,
+    };
+    const text = Object.fromEntries(Object.entries(upgrades).map(([key, value]) => [key, String(value)]));
+
+    setMasteryInput(text.mastery);
+    setUltimusInput(text.ultimus);
+    setResearchInput(text.research);
+    setTechInput(text.tech);
+    setRunesInput(text.runes);
+    setTournSkipInput(text.tournSkip);
+    setRunesSkipInput(text.runesSkip);
+    setExtraInput(nextExtra);
+    setExtra(nextExtra);
+    setParams({ wave, ...upgrades });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ wave: String(wave), ...text, extra: nextExtra }));
   }
 
   function handleKeyDown(event) {
@@ -203,16 +261,19 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
       return moduloRates.default;
     }
 
-    function simulate(targetWave, scaleMultiplier) {
+    // A skipped wave keeps the previous wave's HP. `skip` is the chance of that, applied to every wave's growth,
+    // which gives the typical HP of a run (individual runs vary with luck).
+    function simulate(targetWave, scaleMultiplier, skip = 0) {
       const SAFE = Number.MAX_SAFE_INTEGER;
       let hp = startHp;
 
       for (let wave = 2; wave <= targetWave; wave += 1) {
-        hp = Math.round((hp + 4) * (getBaseRate(wave) * getWaveRangeScale(wave) * scaleMultiplier + 1));
+        const growth = getBaseRate(wave) * getWaveRangeScale(wave) * scaleMultiplier + 1;
+        hp = skip > 0 ? (hp + 4) * growth ** (1 - skip) : Math.round((hp + 4) * growth);
         if (hp >= SAFE) {
           let logHp = Math.log10(hp);
           for (let nextWave = wave + 1; nextWave <= targetWave; nextWave += 1) {
-            logHp += Math.log10(getBaseRate(nextWave) * getWaveRangeScale(nextWave) * scaleMultiplier + 1);
+            logHp += (1 - skip) * Math.log10(getBaseRate(nextWave) * getWaveRangeScale(nextWave) * scaleMultiplier + 1);
           }
           return { logValue: logHp };
         }
@@ -221,66 +282,88 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
       return BigInt(Math.round(hp));
     }
 
-    function mobsForWave(wave) {
+    // Enemies in a wave, as the game builds it: ten 1st tier, then 2nd and 3rd tier mobs depending on the last digit.
+    function waveEnemies(wave) {
       const digit = wave % 10;
-      return { mobCount: digit === 0 ? 19 : 9 + digit, hasBoss: digit === 0 };
+      const tier2 = digit === 0 ? 5 : [0, 0, 1, 2, 3, 5, 5, 5, 5, 5][digit];
+      const tier3 = digit === 0 ? 4 : Math.max(0, digit - 5);
+      return [
+        { key: "tier1", label: "Tier 1 mob", mult: enemyMultipliers.normal_evo1, count: 10 },
+        { key: "tier2", label: "Tier 2 mob", mult: enemyMultipliers.normal_evo2, count: tier2 },
+        { key: "tier3", label: "Tier 3 mob", mult: enemyMultipliers.normal_evo3, count: tier3 },
+        { key: "boss", label: "Boss", mult: enemyMultipliers.boss, count: digit === 0 ? 1 : 0 },
+      ].filter((enemy) => enemy.count > 0);
     }
 
-    const scaleMultiplier = (1 - params.mastery * 0.005) * (1 - params.ultimus * 0.005);
+    const scaleMultiplier = (1 - params.mastery * 0.005) * (1 - params.ultimus * 0.005)
+      * (1 - level(extra, "runemaster", runemasterMax) * 0.005);
+    const mapBoost = (1 + level(extra, "mapRunes", 15) * 0.02) * (1 + level(extra, "mapMastery", 5) * 0.05)
+      * (1 + level(extra, "mapUltimus", 15) * 0.02);
+    const snowLevel = level(extra, "snow", 5);
+    const wavePerkEffect = (1 + Math.max(0, parseFloat(extra.wpSynergy) || 0) / 100)
+      * (1 + level(extra, "wpRunes", 10) * 0.02) * (1 + level(extra, "wpRunes2", 10) * 0.02)
+      * (1 + level(extra, "wpTournament", 10) * 0.02) * (1 + level(extra, "wpTickets", 10) * 0.02)
+      * (1 + level(extra, "wpMastery", 5) * 0.05)
+      * (1 + (snowLevel > 0 ? ((3 + snowLevel) / 100) * mapBoost : 0));
+    const wavePerkReduction = 0.05 * wavePerkEffect * level(extra, "stacks", 5);
     const hpMultiplier = (1 - params.research * enemy_hp.sources[0].amtPerLevel)
       * (1 - params.tech * enemy_hp.sources[1].amtPerLevel)
-      * (1 - params.runes * enemy_hp.sources[2].amtPerLevel);
+      * (1 - params.runes * enemy_hp.sources[2].amtPerLevel)
+      * (1 - wavePerkReduction)
+      * (extra.icon ? 0.9 : 1);
 
     const scalingPct = (1 - scaleMultiplier) * 100;
     const ehpPct = (1 - hpMultiplier) * 100;
-    const skipChance = params.tournSkip * wave_skip.sources[0].amtPerLevel + params.runesSkip * wave_skip.sources[1].amtPerLevel;
-    const effectiveWave = Math.max(1, Math.floor(params.wave * (1 - skipChance / 100)));
+    const skipChance = params.tournSkip * wave_skip.sources[0].amtPerLevel + params.runesSkip * wave_skip.sources[1].amtPerLevel
+      + (extra.font ? wave_skip.sources[2].amtPerLevel : 0);
+    const hp = simulate(params.wave, scaleMultiplier, skipChance / 100);
+    const hpNoSkip = simulate(params.wave, scaleMultiplier);
 
-    const hp = simulate(params.wave, scaleMultiplier);
-    const hpSkip = simulate(effectiveWave, scaleMultiplier);
-    const logHpMultiplier = Math.log10(hpMultiplier);
-
-    function buildTypes(rawHp, wave) {
-      const { mobCount, hasBoss } = mobsForWave(wave);
-      return [
-        { key: "normal", label: "Normal", mult: 1, count: mobCount },
-        { key: "boss", label: "Boss", mult: enemyMultipliers.boss, count: hasBoss ? 1 : 0 },
-      ].map((type) => {
-        let perHp;
-        let totalHp;
-
-        if (typeof rawHp === "bigint") {
-          const PRECISION = 1_000_000_000_000n;
-          const multiplier = BigInt(Math.round(type.mult * hpMultiplier * 1e12));
-          perHp = (rawHp * multiplier + PRECISION / 2n) / PRECISION;
-          totalHp = perHp * BigInt(type.count);
-        } else {
-          const logPerHp = rawHp.logValue + Math.log10(type.mult) + logHpMultiplier;
-          perHp = { logValue: logPerHp };
-          totalHp = { logValue: type.count > 0 ? logPerHp + Math.log10(type.count) : -Infinity };
-        }
-
-        return { ...type, hp: perHp, totalHp };
-      });
+    function scaleHp(rawHp, factor) {
+      if (typeof rawHp === "bigint") {
+        const PRECISION = 1_000_000_000_000n;
+        return (rawHp * BigInt(Math.round(factor * 1e12)) + PRECISION / 2n) / PRECISION;
+      }
+      return { logValue: rawHp.logValue + Math.log10(factor) };
     }
 
-    const { mobCount, hasBoss } = mobsForWave(params.wave);
-    const { mobCount: mobCountSkip, hasBoss: hasBossSkip } = mobsForWave(effectiveWave);
+    function describeWave(rawHp, wave) {
+      const enemies = waveEnemies(wave);
+      const rows = enemies.map((enemy) => ({
+        ...enemy,
+        hp: scaleHp(rawHp, enemy.mult * hpMultiplier),
+        totalHp: scaleHp(rawHp, enemy.mult * hpMultiplier * enemy.count),
+      }));
+      const weight = enemies.reduce((sum, enemy) => sum + enemy.mult * enemy.count, 0);
+      return {
+        rows,
+        count: enemies.reduce((sum, enemy) => sum + enemy.count, 0),
+        totalHp: scaleHp(rawHp, weight * hpMultiplier),
+      };
+    }
+
+    // Ultra bosses that take their HP from the wave. Shadow and Alien bosses have their own HP, raised by each kill.
+    const ultraBosses = [
+      { key: "goblin", label: "Goblin Hoarder", icon: "goldHoarder.png", mult: enemyMultipliers.goldBoss },
+      { key: "mage", label: "Power Mage", icon: "energyBoss.png", mult: enemyMultipliers.energyBoss },
+      { key: "dummy", label: "Training Dummy", icon: "expBoss.png", mult: enemyMultipliers.expBoss },
+      { key: "ultimus", label: "Ultimus (Melee, Mage, Range)", icon: "ultimusBoss.png", mult: enemyMultipliers.ultimusMelee },
+      { key: "runemaster", label: "Runemaster", icon: "runeMasterBoss.png", mult: enemyMultipliers.runemasterBoss },
+      { key: "supreme", label: "Supreme Ultimus", icon: "supremeBoss.png", mult: enemyMultipliers.ultimusSupreme },
+    ].map((boss) => ({ ...boss, hp: scaleHp(hp, boss.mult * hpMultiplier) }));
 
     return {
+      ultraBosses,
       baseHp: hp,
-      types: buildTypes(hp, params.wave),
-      typesSkip: buildTypes(hpSkip, effectiveWave),
+      current: describeWave(hp, params.wave),
+      noSkip: describeWave(hpNoSkip, params.wave),
       scalingPct,
       ehpPct,
+      wavePerkPct: wavePerkReduction * 100,
+      wavePerkEffect,
       skipChance,
-      effectiveWave,
-      mobCount,
-      hasBoss,
-      mobCountSkip,
-      hasBossSkip,
     };
-  }, [params, wave_skip.sources, enemy_hp.sources, enemy_hp_scaling.sources]);
+  }, [params, extra, runemasterMax, wave_skip.sources, enemy_hp.sources, enemy_hp_scaling.sources]);
 
   const smallInput = {
     background: "#0f2640",
@@ -294,7 +377,8 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     textAlign: "center",
     outline: "none",
   };
-  const typeColors = { normal: "#a3e8b0", boss: "#f87171" };
+  const typeColors = { tier1: "#a3e8b0", tier2: "#7dd3fc", tier3: "#c4b5fd", boss: "#f87171" };
+  const cellStyle = { padding: "9px 12px", textAlign: "right", borderBottom: `1px solid ${colors.border}`, fontFamily: "monospace" };
 
   const reductionCards = [
     {
@@ -307,6 +391,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
         { label: "Research", icon: "_energy.png", val: researchInput, set: setResearchInput, max: enemy_hp.sources[0].maxLevel, amtPer: enemy_hp.sources[0].amtPerLevel },
         { label: "Tech", icon: "_techPts_2.png", val: techInput, set: setTechInput, max: enemy_hp.sources[1].maxLevel, amtPer: enemy_hp.sources[1].amtPerLevel },
         { label: "Runes", icon: "_rune_2.png", val: runesInput, set: setRunesInput, max: enemy_hp.sources[2].maxLevel, amtPer: enemy_hp.sources[2].amtPerLevel },
+        { label: "\"10% Enemy HP\" player icon", checkbox: "icon" },
       ],
     },
     {
@@ -318,6 +403,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
       sources: [
         { label: "Mastery", icon: "_mastery_2.png", val: masteryInput, set: setMasteryInput, max: enemy_hp_scaling.sources[0].maxLevel, amtPer: enemy_hp_scaling.sources[0].amtPerLevel },
         { label: "Ultimus", icon: "token_red.png", val: ultimusInput, set: setUltimusInput, max: enemy_hp_scaling.sources[1].maxLevel, amtPer: enemy_hp_scaling.sources[1].amtPerLevel },
+        { label: "Runemaster", icon: "_rune_2.png", val: extraInput.runemaster, set: setField("runemaster"), max: runemasterMax, amtPer: 0.005 },
       ],
     },
     {
@@ -329,12 +415,40 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
       sources: [
         { label: "Tournament", icon: "_tournPts.png", val: tournSkipInput, set: setTournSkipInput, max: wave_skip.sources[0].maxLevel, amtPer: wave_skip.sources[0].amtPerLevel, isChance: true },
         { label: "Runes", icon: "_rune_2.png", val: runesSkipInput, set: setRunesSkipInput, max: wave_skip.sources[1].maxLevel, amtPer: wave_skip.sources[1].amtPerLevel, isChance: true },
+        { label: "Font Color 18 (+1%)", checkbox: "font" },
+      ],
+    },
+    {
+      key: "wavePerk",
+      label: "Enemy HP Wave Perk",
+      badge: "Post-Sim",
+      badgeColor: colors.accent,
+      footer: { label: `Strength ×${result.wavePerkEffect.toFixed(2)}, reduction:`, value: `-${result.wavePerkPct.toFixed(2)}%`, color: result.wavePerkPct > 0 ? colors.positive : colors.muted },
+      sources: [
+        { label: "Perk Stacks", icon: "_enemyHp.png", val: extraInput.stacks, set: setField("stacks"), max: 5 },
+        { label: "Runes I", icon: "_rune_2.png", val: extraInput.wpRunes, set: setField("wpRunes"), max: 10, amtPer: 0.02, isBonus: true },
+        { label: "Runes II", icon: "_rune_2.png", val: extraInput.wpRunes2, set: setField("wpRunes2"), max: 10, amtPer: 0.02, isBonus: true },
+        { label: "Mastery", icon: "_mastery_2.png", val: extraInput.wpMastery, set: setField("wpMastery"), max: 5, amtPer: 0.05, isBonus: true },
+        { label: "Tickets", icon: "_ticket.png", val: extraInput.wpTickets, set: setField("wpTickets"), max: 10, amtPer: 0.02, isBonus: true },
+        { label: "Tournament", icon: "_tournPts.png", val: extraInput.wpTournament, set: setField("wpTournament"), max: 10, amtPer: 0.02, isBonus: true },
+        { label: "Synergy %", icon: "_synergy.png", val: extraInput.wpSynergy, set: setField("wpSynergy") },
+        { label: "Snow Perk", icon: "_starEmpty_0.png", val: extraInput.snow, set: setField("snow"), max: 5 },
+        { label: "Map: Runes", icon: "_rune_2.png", val: extraInput.mapRunes, set: setField("mapRunes"), max: 15, amtPer: 0.02, isBonus: true },
+        { label: "Map: Mastery", icon: "_mastery_2.png", val: extraInput.mapMastery, set: setField("mapMastery"), max: 5, amtPer: 0.05, isBonus: true },
+        { label: "Map: Ultimus", icon: "token_red.png", val: extraInput.mapUltimus, set: setField("mapUltimus"), max: 15, amtPer: 0.02, isBonus: true },
       ],
     },
   ];
 
   return (
     <div>
+      <div style={{ marginBottom: 20, display: "flex", alignItems: "center", gap: 12 }}>
+        <img src={getIconUrl("_bosses.png")} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Enemy HP</div>
+      </div>
+
+      <ActionBar onApply={apply} onMax={maxAll} onClear={clear} />
+
       <div style={{ display: "flex", alignItems: "flex-end", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Wave</span>
@@ -342,7 +456,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: 10, marginBottom: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(auto-fit, minmax(280px, 1fr))", gap: 10, marginBottom: 16 }}>
         {reductionCards.map((card) => (
           <div key={card.key} style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
@@ -350,17 +464,24 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
               <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: `${card.badgeColor}22`, border: `1px solid ${card.badgeColor}55`, color: card.badgeColor }}>{card.badge}</span>
             </div>
             {card.sources.map((source) => {
-              const over = (parseInt(source.val, 10) || 0) > source.max;
+              if (source.checkbox) {
+                return (
+                  <label key={source.label} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: colors.muted, marginBottom: 7, cursor: "pointer" }}>
+                    <input type="checkbox" checked={Boolean(extraInput[source.checkbox])} onChange={(event) => setField(source.checkbox)(event.target.checked)} />
+                    {source.label}
+                  </label>
+                );
+              }
+              const over = source.max !== undefined && (parseInt(source.val, 10) || 0) > source.max;
               return (
                 <div key={source.label} style={{ marginBottom: 7 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     {source.icon ? <img src={getIconUrl(source.icon)} alt="" style={{ width: 18, height: 18, objectFit: "contain", flexShrink: 0 }} /> : null}
                     <span style={{ fontSize: 12, color: colors.muted, minWidth: 80 }}>{source.label}</span>
                     <input type="number" min={0} max={source.max} value={source.val} onChange={(event) => source.set(event.target.value)} onKeyDown={handleKeyDown} style={{ ...smallInput, border: `1px solid ${over ? "#e05555" : colors.border}`, color: over ? "#e05555" : colors.text }} />
-                    <span style={{ fontSize: 11, color: colors.muted }}>/ {source.max}</span>
+                    {source.max ? <span style={{ fontSize: 11, color: colors.muted }}>/ {source.max}</span> : null}
                     <span style={{ fontSize: 11, color: source.isChance ? colors.gold : colors.positive, marginLeft: "auto" }}>
-                      {source.isChance ? "" : "-"}
-                      {((parseInt(source.val, 10) || 0) * source.amtPer * 100).toFixed(1)}%
+                      {source.amtPer ? `${source.isChance ? "" : source.isBonus ? "+" : "-"}${((parseInt(source.val, 10) || 0) * source.amtPer * (source.isChance ? 1 : 100)).toFixed(1)}%` : null}
                     </span>
                   </div>
                   {over ? <div style={{ fontSize: 11, color: "#e05555", marginTop: 3, paddingLeft: 26 }}>Max is {source.max}</div> : null}
@@ -375,65 +496,66 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
         ))}
       </div>
 
-      <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-        <button onClick={apply} style={{ background: colors.accent, color: "#000", border: "none", borderRadius: 6, padding: "8px 24px", cursor: "pointer", fontWeight: 700, fontSize: 13, fontFamily: "inherit" }}>Apply</button>
-        <button onClick={clear} style={{ background: "transparent", color: colors.muted, border: `1px solid ${colors.border}`, borderRadius: 6, padding: "8px 18px", cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "inherit" }}>Clear</button>
-      </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
-        {[
-          { label: "Base HP", value: fmt(result.baseHp), color: colors.text },
-          { label: "Mob Spawns", value: `${result.mobCount} normal${result.hasBoss ? " + 1 boss" : ""}`, color: colors.gold },
-          ...(result.skipChance > 0 ? [{ label: "Est. Wave (with skip)", value: String(result.effectiveWave), color: colors.accent }] : []),
-        ].map(({ label, value, color }) => (
-          <div key={label} style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 6, padding: "7px 14px" }}>
-            <span style={{ fontSize: 11, color: colors.muted }}>{label} </span>
-            <span style={{ fontSize: 13, fontWeight: 700, color, fontFamily: "monospace" }}>{value}</span>
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, minmax(0, 1fr))", gap: 12, alignItems: "start" }}>
+      <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, overflowX: "auto" }}>
+        <div style={{ padding: "12px 14px", fontWeight: 800, fontSize: 15, color: colors.accent }}>Wave {params.wave}</div>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <thead>
+            <tr>
+              {["Enemy", "Count", "HP Each", "HP Total"].map((label, index) => (
+                <th key={label} style={{ ...cellStyle, textAlign: index === 0 ? "left" : "right", color: colors.muted, fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", fontFamily: "inherit" }}>{label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {result.current.rows.map((row) => (
+              <tr key={row.key}>
+                <td style={{ ...cellStyle, textAlign: "left", color: typeColors[row.key], fontWeight: 700, fontFamily: "inherit" }}>{row.label}</td>
+                <td style={{ ...cellStyle, color: colors.text }}>{row.count}</td>
+                <td style={{ ...cellStyle, color: colors.text }}>{fmt(row.hp)}</td>
+                <td style={{ ...cellStyle, color: colors.text }}>{fmt(row.totalHp)}</td>
+              </tr>
+            ))}
+            <tr style={{ background: colors.header }}>
+              <td style={{ ...cellStyle, textAlign: "left", color: colors.gold, fontWeight: 800, fontFamily: "inherit" }}>Whole wave</td>
+              <td style={{ ...cellStyle, color: colors.gold, fontWeight: 800 }}>{result.current.count}</td>
+              <td style={cellStyle} />
+              <td style={{ ...cellStyle, color: colors.gold, fontWeight: 800 }}>{fmt(result.current.totalHp)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div style={{ background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, overflowX: "auto" }}>
+        <div style={{ padding: "12px 14px", fontWeight: 800, fontSize: 15, color: colors.accent }}>Ultra Bosses at Wave {params.wave}</div>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+          <thead>
+            <tr>
+              <th style={{ ...cellStyle, textAlign: "left", color: colors.muted, fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", fontFamily: "inherit" }}>Boss</th>
+              <th style={{ ...cellStyle, textAlign: "right", color: colors.muted, fontSize: 11, letterSpacing: "0.06em", textTransform: "uppercase", fontFamily: "inherit" }}>HP Each</th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.ultraBosses.map((boss) => (
+              <tr key={boss.key}>
+                <td style={{ ...cellStyle, textAlign: "left", color: colors.text, fontWeight: 700, fontFamily: "inherit" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                    <img src={getIconUrl(boss.icon)} alt="" style={{ width: 24, height: 24, objectFit: "contain" }} />
+                    {boss.label}
+                  </span>
+                </td>
+                <td style={{ ...cellStyle, color: colors.text }}>{fmt(boss.hp)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      </div>
+        {result.skipChance > 0 ? (
+          <div style={{ padding: "10px 14px", fontSize: 13, color: colors.muted }}>
+            Includes your {result.skipChance.toFixed(1)}% skip chance, so this is a typical run and luck will move it up or down. With no skipped waves the total would be <span style={{ color: colors.gold, fontFamily: "monospace", fontWeight: 700 }}>{fmt(result.noSkip.totalHp)}</span>.
           </div>
-        ))}
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, 1fr)", gap: 12 }}>
-        {result.types.map((type, index) => {
-          const isBoss = type.key === "boss";
-          const spawns = isBoss ? result.hasBoss : true;
-          const typeSkip = result.typesSkip[index];
-          const spawnsSkip = isBoss ? result.hasBossSkip : true;
-
-          return (
-            <div key={type.key} style={{ background: colors.panel, border: `1px solid ${spawns ? colors.border : `${colors.border}55`}`, borderRadius: 10, padding: 16, textAlign: "center", display: "flex", flexDirection: "column", gap: 6, opacity: spawns ? 1 : 0.45 }}>
-              <div style={{ fontSize: 13, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{type.label}</div>
-              <div style={{ fontSize: 11, color: colors.muted }}>
-                ×{type.mult} multiplier · {isBoss ? (spawns ? "1 boss" : "×0 waves only") : `${type.count} mobs`}
-              </div>
-
-              <div style={{ borderTop: `1px solid ${colors.border}33`, paddingTop: 8 }}>
-                <div style={{ fontSize: 11, color: colors.muted, marginBottom: 4 }}>Wave {params.wave} - Per mob</div>
-                <div style={{ fontSize: 18, fontWeight: 700, color: typeColors[type.key], fontFamily: "monospace", lineHeight: 1 }}>{fmt(type.hp)}</div>
-                {spawns ? (
-                  <>
-                    <div style={{ fontSize: 11, color: colors.muted, marginTop: 6, marginBottom: 2 }}>Total this wave</div>
-                    <div style={{ fontSize: 22, fontWeight: 800, color: typeColors[type.key], fontFamily: "monospace", lineHeight: 1 }}>{fmt(type.totalHp)}</div>
-                  </>
-                ) : null}
-              </div>
-
-              {result.skipChance > 0 ? (
-                <div style={{ borderTop: `1px solid ${colors.gold}44`, paddingTop: 8, background: `${colors.gold}08`, borderRadius: 6 }}>
-                  <div style={{ fontSize: 11, color: colors.gold, marginBottom: 4 }}>Est. Wave {result.effectiveWave} - Per mob</div>
-                  <div style={{ fontSize: 18, fontWeight: 700, color: typeColors[type.key], fontFamily: "monospace", lineHeight: 1, opacity: 0.85 }}>{fmt(typeSkip.hp)}</div>
-                  {spawnsSkip ? (
-                    <>
-                      <div style={{ fontSize: 11, color: colors.muted, marginTop: 6, marginBottom: 2 }}>Total this wave</div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: typeColors[type.key], fontFamily: "monospace", lineHeight: 1, opacity: 0.85 }}>{fmt(typeSkip.totalHp)}</div>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+        ) : null}
     </div>
   );
 }
@@ -1138,6 +1260,13 @@ export function RuneCalcView({ colors, fmt, getIconUrl, isMobile }) {
 
   return (
     <div>
+      <div style={{ marginBottom: 20, display: "flex", alignItems: "center", gap: 12 }}>
+        <img src={getIconUrl("_rune_2.png")} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Rune Calculator</div>
+      </div>
+
+      <ActionBar onClear={resetLevels} />
+
       <div style={{ display: "grid", gridTemplateColumns: isCompact ? "1fr" : "auto 1fr", alignItems: "end", gap: 12, marginBottom: 16 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <SyncToggle
@@ -1147,23 +1276,6 @@ export function RuneCalcView({ colors, fmt, getIconUrl, isMobile }) {
             activeLabel="Pull Shared Loadouts"
             inactiveLabel="Use Manual Values"
           />
-          <button
-            type="button"
-            onClick={resetLevels}
-            style={{
-              background: "transparent",
-              color: colors.muted,
-              border: `1px solid ${colors.border}`,
-              borderRadius: 6,
-              padding: "8px 18px",
-              cursor: "pointer",
-              fontWeight: 600,
-              fontSize: 13,
-              fontFamily: "inherit",
-            }}
-          >
-            Reset
-          </button>
         </div>
       </div>
 

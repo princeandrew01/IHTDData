@@ -18,10 +18,10 @@
         "maxLevel": 999999,
         "baseCost": 50,
         "multCost": 1,
-        "capCost": 5000,
         "icon": "_dps.png",
         "bgColor": "#960000",
-        "borderColor": "#FF0000"
+        "borderColor": "#FF0000",
+        "capCost": 5000
       },
       {
         "id": "super_crit_chance",
@@ -32,7 +32,7 @@
         "maxLevel": 15,
         "baseCost": 1250,
         "multCost": 2,
-        "icon": "_critChanceSuper.png",
+        "icon": "_critDmgSuper.png",
         "bgColor": "#843800",
         "borderColor": "#E16400"
       },
@@ -58,10 +58,10 @@
         "maxLevel": 999999,
         "baseCost": 1500,
         "multCost": 1,
-        "capCost": 150000,
         "icon": "_dps.png",
         "bgColor": "#960000",
-        "borderColor": "#FF0000"
+        "borderColor": "#FF0000",
+        "capCost": 150000
       },
       {
         "id": "spell_duration",
@@ -101,6 +101,19 @@
         "icon": "_enemyHp.png",
         "bgColor": "#4C0000",
         "borderColor": "#800000"
+      },
+      {
+        "id": "milestone_bonus",
+        "name": "Milestone Bonus",
+        "statKey": "milestone_bonus",
+        "waveReq": 5000,
+        "statAmt": 3,
+        "maxLevel": 5,
+        "baseCost": 35000,
+        "multCost": 3,
+        "icon": "_star.png",
+        "bgColor": "#A09F00",
+        "borderColor": "#FFFF00"
       }
     ],
     "Resources": [
@@ -113,10 +126,10 @@
         "maxLevel": 999999,
         "baseCost": 50,
         "multCost": 1,
-        "capCost": 5000,
         "icon": "_coin.png",
         "bgColor": "#999900",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 5000
       },
       {
         "id": "rank_exp",
@@ -127,10 +140,10 @@
         "maxLevel": 999999,
         "baseCost": 100,
         "multCost": 1,
-        "capCost": 10000,
         "icon": "_exp.png",
         "bgColor": "#0A6899",
-        "borderColor": "#19AFFF"
+        "borderColor": "#19AFFF",
+        "capCost": 10000
       },
       {
         "id": "super_gold_chance",
@@ -193,10 +206,10 @@
         "maxLevel": 999999,
         "baseCost": 1500,
         "multCost": 1,
-        "capCost": 150000,
         "icon": "_coin.png",
         "bgColor": "#999900",
-        "borderColor": "#FFFF00"
+        "borderColor": "#FFFF00",
+        "capCost": 150000
       },
       {
         "id": "super_gold_amount",
@@ -244,13 +257,13 @@
         "waveReq": 10000,
         "statAmt": 3,
         "statFormula": "arithmetic",
-        "maxLevel": 999,
+        "maxLevel": 4999,
         "baseCost": 100000,
         "multCost": 1,
-        "capCost": 100000,
         "icon": "_exp.png",
         "bgColor": "#0B6B9F",
-        "borderColor": "#19AFFF"
+        "borderColor": "#19AFFF",
+        "costStepEvery": 1000
       },
       {
         "id": "ultra_energy_chance",
@@ -264,6 +277,19 @@
         "icon": "_energyUltra.png",
         "bgColor": "#037D03",
         "borderColor": "#09D109"
+      },
+      {
+        "id": "divine_exp_chance",
+        "name": "Divine Exp Chance",
+        "statKey": "divine_exp_chance",
+        "waveReq": 70000,
+        "statAmt": 1,
+        "maxLevel": 5,
+        "baseCost": 20000000,
+        "multCost": 1,
+        "icon": "_exp_divine.png",
+        "bgColor": "#00517F",
+        "borderColor": "#008DD9"
       }
     ],
     "Ultra Bosses": [
@@ -448,6 +474,45 @@
         "icon": "_archmage.png",
         "bgColor": "#002249",
         "borderColor": "#004080"
+      },
+      {
+        "id": "ancient_shadow_runes",
+        "name": "Ancient Shadow Runes",
+        "statKey": "ancient_shadow_runes",
+        "waveReq": 45000,
+        "statAmt": 1,
+        "maxLevel": 10,
+        "baseCost": 4000000,
+        "multCost": 1,
+        "icon": "_rune2.png",
+        "bgColor": "#473875",
+        "borderColor": "#7D64C8"
+      },
+      {
+        "id": "rune_rarity_chance",
+        "name": "Rune Rarity Chance",
+        "statKey": "rune_rarity_chance",
+        "waveReq": 45000,
+        "statAmt": 20,
+        "maxLevel": 10,
+        "baseCost": 3000000,
+        "multCost": 1,
+        "icon": "_rune.png",
+        "bgColor": "#473875",
+        "borderColor": "#7D62C6"
+      },
+      {
+        "id": "runemaster_spawns",
+        "name": "Runemaster Spawns",
+        "statKey": "runemaster_spawns",
+        "waveReq": 65000,
+        "statAmt": 1,
+        "maxLevel": 2,
+        "baseCost": 25000000,
+        "multCost": 1,
+        "icon": "_runeMaster1.png",
+        "bgColor": "#969600",
+        "borderColor": "#FFFE00"
       }
     ],
     "Other": [
