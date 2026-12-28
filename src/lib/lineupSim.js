@@ -1,0 +1,460 @@
+// Lineup simulator maths, following the game's code:
+// - every copy of a hero adds its own milestones and synergies, so copies stack;
+// - a synergy needs all of its partners on the map and every member (the hero too) at the required rank;
+// - damage, gold, attack speed and "amount" bonuses multiply; chances, flat EXP and energy add;
+// - bonus tiers are nested: ultra only rolls if super hit, divine only if ultra hit;
+// - a crit level with over 100% chance turns each extra percent into +5% damage for that level;
+// - Milestone / Synergy Bonus (combat styles, placement perks) scale the values of the hero that
+//   has them, and each value is then rounded to a whole number. "All heroes" styles scale everyone.
+// - a tag or aura from a skill scales with that hero's skill power; copies don't stack, the best one counts.
+// - maxed upgrades go past what a normal number can hold, so every multiplier and amount here is kept
+//   as its base-10 logarithm ("log"). Chances, flat EXP / energy and skill power are plain numbers.
+// Partners are assumed to be in range of each other, and tags and auras to be on the killed enemy.
+
+import combatStylesData from "../data/combat_styles.json";
+import mapsData from "../data/maps.json";
+import { HERO_UPGRADES, upgradeBonuses } from "./lineupUpgrades";
+
+export const MAX_HEROES = 10;
+export const MAX_COPIES = 3;
+
+export const COMBAT_STYLES = combatStylesData.styles;
+const stylesById = Object.fromEntries(COMBAT_STYLES.map((style) => [style.id, style]));
+
+export const PLACEMENT_PERKS = Object.fromEntries(mapsData.placementBonuses.map((bonus) => [bonus.id, bonus]));
+// Which placement perks change something here, and what. The rest are listed but have no effect on these stats.
+const PERK_STATS = { damage: "damage", attack_speed: "attSpeed", kill_gold: "killGold", rank_exp_pct: "rankExp" };
+// Lineups saved before every perk was listed used these names.
+const OLD_PERKS = { milestone: "milestone_bonus", synergy: "synergy_bonus", skill: "skill_power_pct" };
+export const perkId = (perk) => OLD_PERKS[perk] ?? perk ?? "";
+
+export function styleFor(slot) {
+  const style = stylesById[slot.style] ?? stylesById.balanced;
+  return slot.rank >= style.rankReq ? style : stylesById.balanced;
+}
+
+// Combat style stat names -> the names used by milestones and synergies.
+const STYLE_STATS = {
+  damage: "damage", attackSpeed: "attSpeed", killGold: "killGold", critDamage: "critDmg", critChance: "critChance",
+  superCritChance: "superCritChance", superCritDmg: "superCritDmg", ultraCritChance: "ultraCritChance", ultraCritDmg: "ultraCritDmg",
+  superGoldChance: "goldSuperChance", superGoldAmt: "goldSuperAmount", ultraGoldChance: "goldUltraChance",
+  superExpChance: "expSuperChance", superExpAmt: "expSuperAmount", ultraExpChance: "expUltraChance", rankExp: "rankExp", bossGold: "bossGold", bossExp: "bossExp",
+};
+
+// Each hero's base crit chance (%), from the game's hero files.
+const BASE_CRIT_CHANCE = {
+  militia: 1,
+  apprentice: 1,
+  scout: 3,
+  viking: 3,
+  druid: 1,
+  hunter: 3,
+  ninja: 8,
+  sorcerer: 1,
+  forester: 3,
+  assassin: 5,
+  witch: 5,
+  archer: 1,
+  peacekeeper: 5,
+  wizard: 1,
+  ranger: 5,
+  samurai: 5,
+  elementalist: 1,
+  arbalest: 1,
+  paladin: 3,
+  battlemage: 5,
+  sniper: 3,
+  gladiator: 1,
+  spelldancer: 1,
+  rogue: 3,
+  berserker: 5,
+  skymage: 1,
+  ballista: 3,
+  chieftan: 5,
+  warlock: 3,
+  crusader: 1,
+  champion: 3,
+  templar: 1,
+  captain: 1,
+  warlord: 3,
+  necromancer: 1,
+  warden: 5,
+  praetorian: 5,
+  sovereign: 1,
+  deadeye: 5,
+  titan: 5,
+  dicemaster: 5,
+  veteran: 3,
+};
+
+// Each hero's base attacks per second, from the game's hero files.
+const BASE_ATTACK_SPEED = {
+  militia: 1.0,
+  apprentice: 0.75,
+  scout: 1.0,
+  viking: 1.25,
+  druid: 0.9,
+  hunter: 0.5,
+  ninja: 1.75,
+  sorcerer: 1.0,
+  forester: 1.0,
+  assassin: 1.5,
+  witch: 1.0,
+  archer: 0.6,
+  peacekeeper: 0.9,
+  wizard: 0.6,
+  ranger: 0.5,
+  samurai: 1.0,
+  elementalist: 0.9,
+  arbalest: 0.9,
+  paladin: 0.5,
+  battlemage: 0.75,
+  sniper: 0.5,
+  gladiator: 0.7,
+  spelldancer: 1.0,
+  rogue: 1.3,
+  berserker: 1.5,
+  skymage: 0.5,
+  ballista: 0.65,
+  chieftan: 0.8,
+  warlock: 0.75,
+  crusader: 0.9,
+  champion: 1.0,
+  templar: 0.6,
+  captain: 1.0,
+  warlord: 0.9,
+  necromancer: 0.9,
+  warden: 1.0,
+  praetorian: 1.0,
+  sovereign: 0.8,
+  deadeye: 1.0,
+  titan: 0.8,
+  dicemaster: 0.7,
+  veteran: 0.8,
+};
+// Attacks per second stop here, plus the ascension Max Attack Speed levels.
+const ATTACK_SPEED_CAP = 10;
+
+// The heroes whose skills change what a kill is worth.
+export const SKILL_HEROES = {
+  hunter: { group: "gold", kind: "tag" },
+  rogue: { group: "gold", kind: "aura" },
+  archer: { group: "exp", kind: "tag" },
+  ballista: { group: "exp", kind: "aura" },
+  arbalest: { group: "energy", kind: "tag" },
+  captain: { group: "energy", kind: "aura" },
+};
+
+// Gold and EXP skills multiply the kill. Energy skills add a set amount of energy to it.
+const TAG_MULTIPLIER = (skillPower) => 3 + 0.2 * skillPower;
+const AURA_MULTIPLIER = (skillPower) => 1.5 + 0.05 * skillPower;
+const ENERGY_BASE = { tag: (skillPower) => 1 + skillPower, aura: (skillPower) => 1 + 0.25 * skillPower };
+
+const log = Math.log10;
+// log of (10^a + 10^b + ...)
+function logSum(values) {
+  const top = Math.max(...values);
+  if (!Number.isFinite(top)) return top;
+  return top + log(values.reduce((sum, value) => sum + 10 ** (value - top), 0));
+}
+
+// The Trainee spell. It is assumed to be on auto cast. The instant reset rolls when the active time
+// ends, and the cooldown only counts down after that, so it is up for
+// duration / (duration + (1 - reset chance) x cooldown) of the time.
+const SPELL_DURATION = 15;
+const SPELL_COOLDOWN = 180;
+const ACCELERATE_COOLDOWN = 240;
+function expSpell(total) {
+  const level = total("spellLevel");
+  if (!level) return null;
+  const duration = SPELL_DURATION + total("spellDuration");
+  const uptimeFor = (chance, cooldown) => duration / (duration + (1 - Math.min(100, chance) / 100) * cooldown * 10 ** total("spellCooldown"));
+  // Accelerate past level 20 adds reset chance to other spells while it is running (also on auto cast).
+  const accelerate = total("accelerateLevel");
+  const bonus = Math.min(Math.max(accelerate - 20, 0), 5) * 2;
+  const bonusUp = bonus ? uptimeFor(total("instantSpell") + total("instantSpell_accelerate"), ACCELERATE_COOLDOWN) : 0;
+  const base = total("instantSpell") + total("instantSpell_exp");
+  // The roll happens with Accelerate's bonus or without it.
+  const chance = bonusUp * Math.min(100, base + bonus) + (1 - bonusUp) * Math.min(100, base);
+  return {
+    chance: Math.round(chance * 10) / 10,
+    uptime: uptimeFor(chance, SPELL_COOLDOWN),
+    multiplier: log(1 + Math.min(level, 15) * 0.25),
+    // Levels past 15 and 20 also add Super and Ultra EXP chance while it runs.
+    extra: {
+      expSuperChance: Math.min(Math.max(level - 15, 0), 5) * 5,
+      expUltraChance: Math.min(Math.max(level - 20, 0), 5) * 2,
+    },
+  };
+}
+
+// The EXP crit levels with the spell mixed in by how often it is up.
+function expWithSpell(spell, totalFor) {
+  const off = tierRange(BONUS_GROUPS.exp, totalFor);
+  if (!spell) return off;
+  const on = tierRange(BONUS_GROUPS.exp, (type) => totalFor(type) + (spell.extra[type] ?? 0));
+  const always = spell.uptime >= 1;
+  return {
+    average: always ? on.average + spell.multiplier : logSum([log(1 - spell.uptime) + off.average, log(spell.uptime) + spell.multiplier + on.average]),
+    min: always ? on.min + spell.multiplier : off.min,
+    max: on.max + spell.multiplier,
+    steps: always ? on.steps : off.steps,
+  };
+}
+
+// The energy crit average the game applies to energy skills (only the outcomes that crit, never below 1).
+function energySkillBonus(steps) {
+  const [s, u, d] = steps.map((step) => Math.min(1, Math.max(0, step.total / 100)));
+  const [a1, a2, a3] = steps.map((step) => step.multiplier);
+  return Math.max(0, logSum([log(s * (1 - u)) + a1, log(s * u * (1 - d)) + a1 + a2, log(s * u * d) + a1 + a2 + a3]));
+}
+
+// 1 + skill power energy, or that many percent of your energy income if larger, then the crit average.
+function energySkillAmount(base, income, critBonus) {
+  return Math.max(0, Math.max(log(base), income + log(base) - 2) + critBonus);
+}
+
+// A boss is worth this many normal kills before any Boss Gold / Boss EXP bonus.
+const BOSS_BASE = 10;
+
+const SOURCES = ["milestones", "synergies", "style", "upgrades"];
+
+const roundHalfUp = (value) => Math.sign(value) * Math.round(Math.abs(value));
+
+const emptySources = () => ({ milestones: {}, synergies: {}, style: {}, upgrades: {} });
+
+const ADDITIVE = /Chance$|^killExp$|^energyIncome$|^skillPower$|^attSpeedMax$|^synergyReduction$|^instantSpell|^spellLevel$|^spellDuration$|^accelerateLevel$/;
+
+export const BONUS_GROUPS = {
+  gold: [
+    { key: "super", label: "Super", chance: "goldSuperChance", amount: "goldSuperAmount", base: 3 },
+    { key: "ultra", label: "Ultra", chance: "goldUltraChance", amount: "goldUltraAmount", base: 3 },
+    { key: "divine", label: "Divine", chance: "goldDivineChance", amount: "goldDivineAmount", base: 3 },
+  ],
+  exp: [
+    { key: "super", label: "Super", chance: "expSuperChance", amount: "expSuperAmount", base: 3 },
+    { key: "ultra", label: "Ultra", chance: "expUltraChance", amount: "expUltraAmount", base: 3 },
+    { key: "divine", label: "Divine", chance: "expDivineChance", amount: "expDivineAmount", base: 3 },
+  ],
+  energy: [
+    { key: "super", label: "Super", chance: "energySuperChance", amount: "energySuperAmount", base: 3 },
+    { key: "ultra", label: "Ultra", chance: "energyUltraChance", amount: "energyUltraAmount", base: 3 },
+    { key: "divine", label: "Divine", chance: "energyDivineChance", amount: "energyDivineAmount", base: 3 },
+  ],
+  damage: [
+    { key: "crit", label: "Crit", chance: "critChance", amount: "critDmg", base: 2 },
+    { key: "super", label: "Super", chance: "superCritChance", amount: "superCritDmg", base: 3 },
+    { key: "ultra", label: "Ultra", chance: "ultraCritChance", amount: "ultraCritDmg", base: 3 },
+    { key: "divine", label: "Divine", chance: "critDivineChance", amount: "critDivineDmg", base: 3 },
+  ],
+};
+
+function addBonus(totals, type, amount) {
+  if (ADDITIVE.test(type)) totals[type] = (totals[type] ?? 0) + amount;
+  else totals[type] = (totals[type] ?? 0) + log(Math.max(0, 1 + amount / 100));
+}
+
+// "reduction": the ascension Synergy Heroes upgrade lets one partner of a two or three partner synergy be missing.
+export function activeSynergies(hero, rank, slots, heroesById, reduction = 0) {
+  return hero.synergies.filter((synergy) => {
+    const required = synergy.rankRequired ?? 0;
+    if (rank < required) return false;
+    const partners = [synergy.hero1, synergy.hero2, synergy.hero3].filter((id) => id && heroesById[id]);
+    const present = partners.filter((id) => slots.some((slot) => slot.heroId === id && slot.rank >= required));
+    return present.length >= partners.length - (partners.length > 1 && reduction > 0 ? 1 : 0);
+  });
+}
+
+// Walks the nested tiers: each one only rolls if the one before it hit. "average" is the expected multiplier.
+// overflow: extra multiplier per percent of chance above 100 (crit damage only).
+function tierRange(tiers, totalFor, overflow = 0) {
+  let reach = 1;
+  let hit = 0;
+  let min = 0;
+  let guaranteed = true;
+  const hits = [0];
+  const reaches = [1];
+  const steps = tiers.map((tier) => {
+    const total = totalFor(tier.chance);
+    const excess = overflow ? Math.max(0, total - 100) : 0;
+    const multiplier = log(tier.base) + totalFor(tier.amount) + log(1 + excess * overflow);
+    reach *= Math.min(1, Math.max(0, total / 100));
+    hit += multiplier;
+    hits.push(hit);
+    reaches.push(reach);
+    guaranteed = guaranteed && total >= 100;
+    if (guaranteed) min = hit;
+    return { ...tier, total, multiplier };
+  });
+  // Each outcome is "got to this level and no further".
+  const average = logSum(hits.map((value, i) => log(reaches[i] - (reaches[i + 1] ?? 0)) + value));
+  return { average, min, max: hit, steps }; // max: every level lands, up to Divine
+}
+
+function addStyleBonus(totals, bonus) {
+  const { stat, amount, isPercent } = bonus;
+  if (stat === "energyIncome") addBonus(totals, isPercent ? "energyPct" : "energyIncome", amount);
+  else if (stat === "skillPower") addBonus(totals, isPercent ? "skillPowerPct" : "skillPower", amount);
+  else if (stat === "instantSpell") addBonus(totals, "instantSpell", amount);
+  else if (STYLE_STATS[stat]) addBonus(totals, STYLE_STATS[stat], amount);
+}
+
+// Product of one bonus stat (synergyBonus or milestoneBonus) over the given styles.
+function styleScale(styles, stat, global) {
+  return styles.reduce((product, style) => style.bonuses
+    .filter((bonus) => bonus.stat === stat && bonus.isGlobal === global)
+    .reduce((value, bonus) => value * (1 + bonus.amount / 100), product), 1);
+}
+
+function perkLevelOf(slot) {
+  const perk = PLACEMENT_PERKS[perkId(slot.perk)];
+  return perk ? Math.min(perk.maxLevel, Math.max(0, slot.perkLevel ?? perk.maxLevel)) : 0;
+}
+
+function perkScale(slot, kind) {
+  if (perkId(slot.perk) !== kind) return 1;
+  return 1 + (PLACEMENT_PERKS[kind].statAmt * perkLevelOf(slot)) / 100;
+}
+
+// slots: [{ heroId, rank, milestones, style, perk, perkLevel }] where milestones is how many the hero has reached.
+// levels: account upgrade levels by key (see lineupUpgrades). attacker: index of the slot landing the kill.
+// heroLevels: { heroId: attribute and ascension levels by key }, shared by every copy of that hero.
+export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}) {
+  const team = emptySources();
+  const members = slots
+    .filter((slot) => heroesById[slot.heroId])
+    .map((slot) => ({ slot, hero: heroesById[slot.heroId], style: styleFor(slot), personal: emptySources() }));
+  if (!members.length) return null;
+  const placed = members.map((member) => member.slot);
+  const styles = members.map((member) => member.style);
+  // Account upgrades apply once. Attributes and ascension belong to a hero; the "all heroes" ones reach
+  // the whole team, once for every copy on the map.
+  const account = upgradeBonuses(levels);
+  const accountScale = (stat) => account.filter((bonus) => bonus.stat === stat)
+    .reduce((product, bonus) => product * (1 + bonus.amount / 100), 1);
+  const isScale = (stat) => stat === "milestoneBonus" || stat === "synergyBonus";
+  for (const bonus of account) {
+    if (!isScale(bonus.stat)) addBonus(team.upgrades, bonus.stat, bonus.amount);
+  }
+  for (const member of members) {
+    const unlocked = HERO_UPGRADES.filter((upgrade) => member.slot.rank >= upgrade.rankReq);
+    member.bought = upgradeBonuses(heroLevels[member.slot.heroId] ?? {}, unlocked);
+    for (const bonus of member.bought) {
+      if (!isScale(bonus.stat)) addBonus((bonus.scope === "global" ? team : member.personal).upgrades, bonus.stat, bonus.amount);
+    }
+    const perk = perkId(member.slot.perk);
+    if (PERK_STATS[perk]) addBonus(member.personal.upgrades, PERK_STATS[perk], PLACEMENT_PERKS[perk].statAmt * perkLevelOf(member.slot));
+  }
+  const teamMilestoneScale = styleScale(styles, "milestoneBonus", true) * accountScale("milestoneBonus");
+  const teamSynergyScale = styleScale(styles, "synergyBonus", true) * accountScale("synergyBonus");
+
+  for (const member of members) {
+    const ownScale = (stat) => member.bought.filter((bonus) => bonus.stat === stat)
+      .reduce((product, bonus) => product * (1 + bonus.amount / 100), 1);
+    member.milestoneScale = teamMilestoneScale * styleScale([member.style], "milestoneBonus", false) * perkScale(member.slot, "milestone_bonus") * ownScale("milestoneBonus");
+    member.synergyScale = teamSynergyScale * styleScale([member.style], "synergyBonus", false) * perkScale(member.slot, "synergy_bonus") * ownScale("synergyBonus");
+    member.synergies = activeSynergies(member.hero, member.slot.rank, placed, heroesById, member.personal.upgrades.synergyReduction)
+      .map((synergy) => ({ ...synergy, value: roundHalfUp(synergy.amount * member.synergyScale) }));
+    const milestones = member.hero.milestones.slice(0, member.slot.milestones)
+      .map((milestone) => ({ ...milestone, value: roundHalfUp(milestone.amount * member.milestoneScale) }));
+    for (const [source, bonuses] of [["milestones", milestones], ["synergies", member.synergies]]) {
+      for (const bonus of bonuses) addBonus((bonus.scope === "global" ? team : member.personal)[source], bonus.type, bonus.value);
+    }
+    for (const bonus of member.style.bonuses) addStyleBonus((bonus.isGlobal ? team : member.personal).style, bonus);
+  }
+
+  const teamTotal = (type) => SOURCES.reduce((sum, source) => sum + (team[source][type] ?? 0), 0);
+  // Chance and amount of every tier in a group, as the stats list shows them.
+  const tierStats = (range) => Object.fromEntries(range.steps.flatMap((step) => [
+    [`${step.key}Chance`, step.total],
+    [`${step.key}Amount`, step.multiplier - log(step.base)],
+  ]));
+
+  const spell = expSpell(teamTotal);
+
+  const heroes = members.map((member) => {
+    const baseCrit = BASE_CRIT_CHANCE[member.hero.id] ?? 0;
+    // A hero gets every "all heroes" bonus plus its own. Multipliers come back as logs.
+    const totalFor = (type) => SOURCES.reduce(
+      (sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0),
+      type === "critChance" ? baseCrit : 0,
+    );
+    const hit = tierRange(BONUS_GROUPS.damage, totalFor, 0.05);
+    const gold = tierRange(BONUS_GROUPS.gold, totalFor);
+    const exp = expWithSpell(spell, totalFor);
+    const skillPower = Math.round(totalFor("skillPower") * 10 ** totalFor("skillPowerPct") * perkScale(member.slot, "skill_power_pct"));
+    // A kill gives (1 + flat EXP) x EXP% before crits.
+    const baseExp = log(1 + totalFor("killExp")) + totalFor("rankExp");
+    const bossExp = log(BOSS_BASE) + totalFor("bossExp");
+    const bossGold = log(BOSS_BASE) + totalFor("bossGold");
+    const killGold = totalFor("killGold");
+    // Damage per second only gains from attack speed up to the cap.
+    const baseSpeed = BASE_ATTACK_SPEED[member.hero.id] ?? 1;
+    const perSecond = Math.min(baseSpeed * 10 ** totalFor("attSpeed"), ATTACK_SPEED_CAP + totalFor("attSpeedMax"));
+    const dps = totalFor("damage") + log(perSecond / baseSpeed);
+    return {
+      heroId: member.hero.id,
+      skillPower,
+      damage: {
+        average: hit.average + dps,
+        min: hit.min + dps,
+        max: hit.max + dps,
+        damage: totalFor("damage"),
+        attSpeed: totalFor("attSpeed"),
+        perSecond,
+        ...tierStats(hit),
+        skillPower,
+      },
+      gold: {
+        average: gold.average + killGold, min: gold.min + killGold, max: gold.max + killGold,
+        bonus: killGold, bossBonus: totalFor("bossGold"),
+        boss: gold.average + killGold + bossGold, bossMin: gold.min + killGold + bossGold, bossMax: gold.max + killGold + bossGold,
+        ...tierStats(gold),
+      },
+      exp: {
+        average: exp.average + baseExp, min: exp.min + baseExp, max: exp.max + baseExp,
+        flat: totalFor("killExp"), bonus: totalFor("rankExp"), bossBonus: totalFor("bossExp"),
+        boss: exp.average + baseExp + bossExp, bossMin: exp.min + baseExp + bossExp, bossMax: exp.max + baseExp + bossExp,
+        ...tierStats(exp),
+        ...(spell ? { spellChance: spell.chance, spellUptime: spell.uptime * 100, spellBoost: logSum([log(1 - spell.uptime), log(spell.uptime) + spell.multiplier]) } : {}),
+      },
+    };
+  });
+
+  const energy = tierRange(BONUS_GROUPS.energy, teamTotal);
+  const attackerStats = heroes[attacker] ?? heroes[0];
+  const baseEnergy = log(1 + teamTotal("energyIncome")) + teamTotal("energyPct");
+  const result = {
+    skillPowers: heroes.map((hero) => hero.skillPower),
+    damage: { ...attackerStats.damage },
+    gold: { ...attackerStats.gold },
+    exp: { ...attackerStats.exp },
+    energy: {
+      average: energy.average + baseEnergy, min: energy.min + baseEnergy, max: energy.max + baseEnergy,
+      flat: teamTotal("energyIncome"), bonus: teamTotal("energyPct"), ...tierStats(energy),
+    },
+  };
+
+  // Best skill power among the copies of each tag / aura hero.
+  const bestSkillPower = (heroId) => heroes.filter((hero) => hero.heroId === heroId)
+    .reduce((best, hero) => (best === null || hero.skillPower > best ? hero.skillPower : best), null);
+  const critBonus = energySkillBonus(energy.steps);
+  for (const [heroId, { group, kind }] of Object.entries(SKILL_HEROES)) {
+    const skillPower = bestSkillPower(heroId);
+    if (skillPower === null) continue;
+    if (group === "energy") result.energy[kind] = energySkillAmount(ENERGY_BASE[kind](skillPower), baseEnergy, critBonus);
+    else result[group][kind] = log((kind === "tag" ? TAG_MULTIPLIER : AURA_MULTIPLIER)(skillPower));
+  }
+  for (const group of ["gold", "exp"]) {
+    const { tag, aura, average, min, max } = result[group];
+    const skills = (tag ?? 0) + (aura ?? 0);
+    if (tag !== undefined || aura !== undefined) result[group].boosted = average + skills;
+    // The smallest and biggest a kill can be with the lineup's tags and auras on it.
+    result[group].min = min + skills;
+    result[group].max = max + skills;
+    for (const key of ["boss", "bossMin", "bossMax"]) result[group][key] += skills;
+  }
+  const { tag, aura } = result.energy;
+  if (tag !== undefined || aura !== undefined) result.energy.perKill = logSum([tag, aura].filter((value) => value !== undefined));
+  return result;
+}

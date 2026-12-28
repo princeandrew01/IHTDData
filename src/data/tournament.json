@@ -255,7 +255,7 @@
         "name": "Progressive Rank Exp",
         "statKey": "progressive_rank_exp",
         "waveReq": 10000,
-        "statAmt": 3,
+        "statAmt": 5,
         "statFormula": "arithmetic",
         "maxLevel": 4999,
         "baseCost": 100000,

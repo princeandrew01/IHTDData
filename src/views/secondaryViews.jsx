@@ -102,6 +102,13 @@ function getHomeSections(colors, isAdmin) {
       ],
     },
     {
+      group: "Experimental",
+      color: "#bf80ff",
+      items: [
+        { key: "lineupSim", label: "Lineup Simulator", icon: "_synergy.png", desc: "Compare hero milestones and synergies" },
+      ],
+    },
+    {
       group: "Admin",
       color: "#ff8c42",
       items: [
@@ -110,7 +117,7 @@ function getHomeSections(colors, isAdmin) {
     },
   ];
 
-  return isAdmin ? sections : sections.filter((section) => section.group !== "Admin");
+  return isAdmin ? sections : sections.filter((section) => section.group !== "Admin" && section.group !== "Experimental");
 }
 
 const STORE_LINKS = [

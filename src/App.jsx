@@ -65,6 +65,7 @@ const PlayerBackgroundsView = lazy(() => loadMiscViews().then((module) => ({ def
 const FontsView = lazy(() => loadMiscViews().then((module) => ({ default: module.FontsView })));
 const WavePerksView = lazy(() => loadMiscViews().then((module) => ({ default: module.WavePerksView })));
 const WeeklyEventsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyEventsView })));
+const LineupSimulatorView = lazy(() => import("./views/lineupSimViews.jsx").then((module) => ({ default: module.LineupSimulatorView })));
 const DailyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.DailyMissionsView })));
 const WeeklyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyMissionsView })));
 const CommunityEventsView = lazy(() => loadMiscViews().then((module) => ({ default: module.CommunityEventsView })));
@@ -243,12 +244,18 @@ const NAV_GROUPS = [
     ],
   },
   {
+    label: "Experimental",
+    items: [{ key: "lineupSim", label: "Lineup Simulator", menuIcon: "_synergy.png" }],
+  },
+  {
     label: "Admin",
     items: [{ key: "coordFinder", label: "Coord Finder", menuIcon: "_edit.png" }],
   },
 ];
 
-const ADMIN_ROUTE_KEYS = new Set(["coordFinder"]);
+// Groups and routes only shown when running on localhost.
+const LOCAL_ONLY_GROUPS = ["Admin", "Experimental"];
+const ADMIN_ROUTE_KEYS = new Set(["coordFinder", "lineupSim"]);
 
 // Sections temporarily taken off the site until they work again. Empty this list to restore them.
 const HIDDEN_NAV_GROUPS = ["Loadout", "Simulator", "Admin"];
@@ -6318,7 +6325,7 @@ export default function App() {
     [currentSavedLoadoutId, savedLoadouts]
   );
   const visibleNavGroups = useMemo(
-    () => NAV_GROUPS.filter((group) => !HIDDEN_NAV_GROUPS.includes(group.label) && (group.label !== "Admin" || isLocalAdmin)),
+    () => NAV_GROUPS.filter((group) => !HIDDEN_NAV_GROUPS.includes(group.label) && (!LOCAL_ONLY_GROUPS.includes(group.label) || isLocalAdmin)),
     [isLocalAdmin]
   );
   const workingLoadoutComparable = useMemo(
@@ -6724,6 +6731,11 @@ export default function App() {
             </Suspense>
           )}
           {activeKey === "rankRequired" && <RankRequiredView />}
+          {activeKey === "lineupSim" && isLocalAdmin && (
+            <Suspense fallback={lazyFallback}>
+              <LineupSimulatorView colors={colors} getIconUrl={getIconUrl} fmt={fmt} isMobile={isMobile} />
+            </Suspense>
+          )}
           {activeKey === "enemyHp"      && (
             <Suspense fallback={lazyFallback}>
               <EnemyHpView colors={colors} fmt={fmt} getIconUrl={getIconUrl} isMobile={isMobile} />
