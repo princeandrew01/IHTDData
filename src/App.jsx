@@ -48,7 +48,7 @@ import { buildActiveLoadoutScope, buildComparableLoadoutScopePayload, createComp
 import { readMapLoadoutBuilderMode } from "./lib/mapLoadout";
 import { costAtLevel as getUpgradeCostAtLevel, specialTotalCost } from "./lib/statsLoadout";
 import { useMapPerkChallenges } from "./lib/mapPerkChallenges";
-import { getWeeklyBonusEvents, formatEventDate } from "./lib/weeklyBonusEvents";
+import { getWeeklyBonusEvents, formatEventDate, eventBonuses } from "./lib/weeklyBonusEvents";
 import { COMMUNITY_EVENT_ITEMS, COMMUNITY_EVENT_ANCHOR_MS, COMMUNITY_EVENT_ANCHOR_INDEX, COMMUNITY_EVENT_INTERVAL_MS } from "./lib/communityEvents";
 import { IMMORTAL_BOSS_ITEMS, getLeagueRows, getImmortalBossEventsInRange, IMMORTAL_BOSS_ANCHOR_MS as IMMORTAL_BOSS_ANCHOR_MS_LIB } from "./lib/immortalBossSchedule";
 
@@ -64,6 +64,8 @@ const PlayerBackgroundsView = lazy(() => loadMiscViews().then((module) => ({ def
 const FontsView = lazy(() => loadMiscViews().then((module) => ({ default: module.FontsView })));
 const WavePerksView = lazy(() => loadMiscViews().then((module) => ({ default: module.WavePerksView })));
 const WeeklyEventsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyEventsView })));
+const DailyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.DailyMissionsView })));
+const WeeklyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyMissionsView })));
 const CommunityEventsView = lazy(() => loadMiscViews().then((module) => ({ default: module.CommunityEventsView })));
 const ImmortalScheduleView = lazy(() => loadMiscViews().then((module) => ({ default: module.ImmortalScheduleView })));
 const loadCalculatorViews = () => import("./views/calculatorViews.jsx");
@@ -221,6 +223,8 @@ const NAV_GROUPS = [
       { key: "playerIcons", label: "Player Icons", menuIcon: "icon_inforound.png" },
       { key: "playerBackgrounds", label: "Player Backgrounds", menuIcon: "_prestigeBg.png" },
       { key: "playerFonts", label: "Fonts", menuIcon: "_pencil.svg" },
+      { key: "dailyMissions", label: "Daily Tasks", menuIcon: "_mission_0.png" },
+      { key: "weeklyMissions", label: "Weekly Tasks", menuIcon: "_chest1_0.png" },
       { key: "weeklyEvents", label: "Events", menuIcon: "icon_equip_hammer.png" },
       { key: "communityEvents", label: "Community Events", menuIcon: "_allHeroes.png" },
     ],
@@ -1588,7 +1592,7 @@ function WeeklyBonusEventWidget({ isMobile, now }) {
                 </div>
               </div>
               <div style={{ display: "grid", gap: 4 }}>
-                {ev.bonuses.map((bonus, i) => (
+                {eventBonuses(ev).map((bonus, i) => (
                   <div key={bonus.label} style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", paddingTop: i === 0 ? 0 : 4, borderTop: i === 0 ? "none" : `1px solid ${colors.border}33` }}>
                     <span style={{ fontSize: 12, color: colors.muted }}>{bonus.label}</span>
                     <span style={{ fontSize: 12, fontWeight: 800, color: bonus.color ?? colors.text }}>{bonus.value}</span>
@@ -6738,6 +6742,16 @@ export default function App() {
           {activeKey === "weeklyEvents" && (
             <Suspense fallback={lazyFallback}>
               <WeeklyEventsView colors={colors} />
+            </Suspense>
+          )}
+          {activeKey === "dailyMissions" && (
+            <Suspense fallback={lazyFallback}>
+              <DailyMissionsView colors={colors} />
+            </Suspense>
+          )}
+          {activeKey === "weeklyMissions" && (
+            <Suspense fallback={lazyFallback}>
+              <WeeklyMissionsView colors={colors} />
             </Suspense>
           )}
           {activeKey === "communityEvents" && (

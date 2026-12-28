@@ -83,6 +83,8 @@ function getHomeSections(colors, isAdmin) {
         { key: "playerBackgrounds", label: "Player Backgrounds", icon: "_prestigeBg.png", desc: "Background unlock requirements and rewards" },
         { key: "playerFonts", label: "Fonts", icon: "_pencil.svg", desc: "Unlock requirements and rewards for player name styles" },
         { key: "weeklyEvents", label: "Events", icon: "icon_equip_hammer.png", desc: "Weekly bonus event schedule" },
+        { key: "dailyMissions", label: "Daily Tasks", icon: "_mission_0.png", desc: "Every daily task with its requirement and targets" },
+        { key: "weeklyMissions", label: "Weekly Tasks", icon: "_chest1_0.png", desc: "Every weekly task with its three star targets" },
         { key: "communityEvents", label: "Community Events", icon: "_allHeroes.png", desc: "Community event schedule and rewards" },
       ],
     },

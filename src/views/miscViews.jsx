@@ -1,7 +1,7 @@
 import { useMapPerkChallenges } from "../lib/mapPerkChallenges";
 import { ActionBar } from "../components/ActionBar.jsx";
 import { useMemo, useState } from "react";
-import { getWeeklyBonusEvents, formatEventDate, ALL_BONUS_EVENT_DEFS } from "../lib/weeklyBonusEvents";
+import { getWeeklyBonusEvents, formatEventDate, ALL_BONUS_EVENT_DEFS, eventBonuses, damageGoldMultiplier, HIGHEST_WAVE_KEY } from "../lib/weeklyBonusEvents";
 import { COMMUNITY_EVENT_ITEMS, getCommunityEventsInRange } from "../lib/communityEvents";
 import { IMMORTAL_BOSS_ITEMS, getImmortalBossEventsInRange, getLeagueRows, IMMORTAL_BOSS_LEAGUES } from "../lib/immortalBossSchedule";
 
@@ -11,6 +11,33 @@ import playerIconsData from "../data/player_icons.json";
 import playerFontsData from "../data/player_fonts.json";
 import STAT_UNITS from "../data/stat_units.json";
 import wavePerksData from "../data/wave_perks.json";
+import missionsData from "../data/missions.json";
+import { dailyTarget, weeklyTarget } from "../lib/missions";
+
+// Requirement column order: no requirement first, then by wave, then the ones with no wave.
+function requirementRank(requires) {
+  if (requires === "Always") return 0;
+  const wave = requires.match(/wave ([\d,]+)/i);
+  return wave ? Number(wave[1].replace(/,/g, "")) : Infinity;
+}
+
+const byName = (missions) => [...missions].sort((a, b) => a.name.localeCompare(b.name));
+
+const weeklyData = byName(missionsData.weekly);
+// Time Played is never picked, so it is left off the list.
+const dailyData = byName(missionsData.daily.filter((mission) => mission.rule !== "time"));
+
+// Whether a task's wave requirement lets it show up at this highest wave.
+function canAppear(mission, wave) {
+  const limit = requirementRank(mission.requires);
+  if (limit === 0 || limit === Infinity) return true;
+  return mission.requires.startsWith("Up to") ? wave <= limit : wave >= limit;
+}
+
+const TASK_COLUMNS = [
+  { label: "Task", value: (mission) => mission.name },
+  { label: "Requirement", value: (mission) => requirementRank(mission.requires) },
+];
 
 const REWARD_UNIT_SYMBOL = Object.fromEntries(
   Object.values(STAT_UNITS).map((value) => [value.label.toLowerCase(), value.unit])
@@ -660,6 +687,12 @@ export function WeeklyEventsView({ colors }) {
   const [endValue, setEndValue] = useState(() => msToDateValue(todayMs + 90 * 86400000));
   const [typeFilter, setTypeFilter] = useState("all");
   const [eventKeyFilter, setEventKeyFilter] = useState("all");
+  const [waveInput, setWaveInput] = useState(() => localStorage.getItem(HIGHEST_WAVE_KEY) ?? "");
+  const highestWave = Math.max(0, parseInt(waveInput, 10) || 0);
+  function updateWave(value) {
+    setWaveInput(value);
+    localStorage.setItem(HIGHEST_WAVE_KEY, value);
+  }
 
   const events = useMemo(() => {
     const startMs = dateValueToMs(startValue);
@@ -758,6 +791,16 @@ export function WeeklyEventsView({ colors }) {
         </div>
       </div>
 
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 20, alignItems: "center", background: colors?.panel ?? "#0d1b2a", border: `1px solid ${colors?.border ?? "#1e3a5f"}`, borderRadius: 10, padding: "12px 14px" }}>
+        <span style={{ fontSize: 12, color: colors?.muted ?? "#8aa3c0", fontWeight: 600 }}>Your Highest Wave</span>
+        <input type="number" min={0} value={waveInput} placeholder="Wave" onChange={(e) => updateWave(e.target.value)} style={{ ...inputStyle, width: 130, cursor: "text" }} />
+        <span style={{ fontSize: 13, color: colors?.text ?? "#e8eaf0" }}>
+          {highestWave > 0
+            ? <>Damage &amp; Kill Gold event: <strong style={{ color: colors?.accent ?? "#4a9eff" }}>{damageGoldMultiplier(highestWave)}x</strong> each</>
+            : <>Damage &amp; Kill Gold event: 2x, multiplied by (1 + highest wave / 10,000) from wave 2,000</>}
+        </span>
+      </div>
+
       {events.length === 0 ? (
         <div style={{ color: colors?.muted ?? "#8aa3c0", fontSize: 14, padding: "20px 0" }}>No events in the selected range.</div>
       ) : (
@@ -803,7 +846,7 @@ export function WeeklyEventsView({ colors }) {
               >
                 <div style={{ fontSize: 14, fontWeight: 800 }}><BonusEventLabel bonuses={ev.bonuses} mutedColor={colors?.muted} /></div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px" }}>
-                  {ev.bonuses.map((bonus) => (
+                  {eventBonuses(ev, highestWave).map((bonus) => (
                     <div key={bonus.label} style={{ display: "flex", gap: 6, alignItems: "center" }}>
                       <span style={{ fontSize: 12, color: colors?.muted ?? "#8aa3c0" }}>{bonus.label}</span>
                       <span style={{ fontSize: 13, fontWeight: 800, color: bonus.color ?? colors?.text ?? "#e8eaf0" }}>{bonus.value}</span>
@@ -1038,5 +1081,182 @@ export function CommunityEventsView({ colors }) {
         </div>
       )}
     </div>
+  );
+}
+const MISSION_TIER_TICKETS = [5, 10, 15];
+
+function useHighestWave() {
+  const [waveInput, setWaveInput] = useState(() => localStorage.getItem(HIGHEST_WAVE_KEY) ?? "");
+  function updateWave(value) {
+    setWaveInput(value);
+    localStorage.setItem(HIGHEST_WAVE_KEY, value);
+  }
+  return [waveInput, Math.max(0, parseInt(waveInput, 10) || 0), updateWave];
+}
+
+function MissionPage({ colors, title, notes, summary, waveInput, onWaveChange, columns, rows, minWidth, children }) {
+  const [sort, setSort] = useState({ column: 0, direction: 1 });
+  const [hideUnavailable, setHideUnavailable] = useState(true);
+  const wave = Math.max(0, parseInt(waveInput, 10) || 0);
+  const visibleRows = useMemo(
+    () => (wave && hideUnavailable ? rows.filter((mission) => canAppear(mission, wave)) : rows),
+    [rows, wave, hideUnavailable]
+  );
+  const hiddenCount = rows.length - visibleRows.length;
+  const sortedRows = useMemo(() => {
+    const { value } = columns[sort.column];
+    const compare = (a, b) => {
+      const x = value(a);
+      const y = value(b);
+      const order = typeof x === "string" ? x.localeCompare(y) : x === y ? 0 : x < y ? -1 : 1;
+      return order * sort.direction || a.name.localeCompare(b.name);
+    };
+    return [...visibleRows].sort(compare);
+  }, [visibleRows, columns, sort]);
+
+  function sortBy(column) {
+    setSort((current) => ({ column, direction: current.column === column ? -current.direction : 1 }));
+  }
+
+  const cell = { padding: "8px 10px", borderBottom: `1px solid ${colors.border}`, textAlign: "left" };
+  return (
+    <div>
+      <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>{title}</div>
+      <div style={{ fontSize: 13, color: colors.muted, margin: "4px 0 16px", display: "grid", gap: 2 }}>
+        {notes.map((note) => <div key={note}>{note}</div>)}
+      </div>
+      {summary}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 16, background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10, padding: "12px 14px" }}>
+        <span style={{ fontSize: 12, color: colors.muted, fontWeight: 600 }}>Your Highest Wave</span>
+        <input type="number" min={0} value={waveInput} placeholder="Wave" onChange={(e) => onWaveChange(e.target.value)} style={{ background: colors.bg ?? colors.panel, border: `1px solid ${colors.border}`, borderRadius: 8, color: colors.text, padding: "6px 10px", fontSize: 13, fontFamily: "inherit", width: 130 }} />
+        {!waveInput && <span style={{ fontSize: 12, color: colors.muted }}>Showing starting targets. Enter your wave to see yours.</span>}
+        {wave > 0 && (
+          <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 12, color: colors.text, cursor: "pointer" }}>
+            <input type="checkbox" checked={hideUnavailable} onChange={(e) => setHideUnavailable(e.target.checked)} />
+            Hide tasks that can't appear at this wave{hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ""}
+          </label>
+        )}
+      </div>
+      <div style={{ overflowX: "auto", background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 10 }}>
+        <table style={{ width: "100%", minWidth, borderCollapse: "collapse", fontSize: 13, color: colors.text }}>
+          <thead>
+            <tr>
+              {columns.map((column, index) => {
+                const active = sort.column === index;
+                return (
+                  <th key={column.label} aria-sort={active ? (sort.direction > 0 ? "ascending" : "descending") : "none"} style={{ ...cell, padding: 0 }}>
+                    <button type="button" onClick={() => sortBy(index)} title={`Sort by ${column.label}`} style={{ all: "unset", boxSizing: "border-box", cursor: "pointer", display: "flex", gap: 6, alignItems: "center", width: "100%", padding: "8px 10px", fontSize: 11, fontWeight: 700, color: active ? colors.accent : colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                      <span>{column.label}</span>
+                      <span style={{ fontSize: 10, opacity: active ? 1 : 0.55 }}>{active ? (sort.direction > 0 ? "\u25b2" : "\u25bc") : "\u21c5"}</span>
+                    </button>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>{sortedRows.map((row) => children(row, cell))}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function DailyMissionsView({ colors }) {
+  const [waveInput, wave, updateWave] = useHighestWave();
+  const slots = Array.from({ length: 10 }, (_, index) => index);
+
+  return (
+    <MissionPage
+      colors={colors}
+      title="Daily Tasks"
+      notes={[
+        "10 tasks each day, picked at random from the ones you have unlocked, with no repeats.",
+        "Targets are set by your highest wave at the daily reset. Gem rewards are 1.5x during a gem sale.",
+      ]}
+      waveInput={waveInput}
+      onWaveChange={updateWave}
+      minWidth={1100}
+      rows={dailyData}
+      columns={[...TASK_COLUMNS, ...slots.map((slot) => ({
+        label: `Slot #${slot + 1}`,
+        value: (mission) => (mission.rule === "highestWave" && !wave ? mission.base[slot] : dailyTarget(mission, slot, wave)),
+      }))]}
+      summary={
+        // Two columns of five, the same order as the tasks panel in game.
+        <div style={{ maxWidth: 420, marginBottom: 16 }}>
+          <div style={{ fontSize: 12, color: colors.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Gem Rewards</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+            {slots.map((slot) => (
+              <div key={slot} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: colors.panel, border: `1px solid ${colors.border}`, borderRadius: 8, padding: "7px 12px", fontSize: 13 }}>
+                <span style={{ color: colors.muted, fontWeight: 700 }}>Slot #{slot + 1}</span>
+                <span style={{ color: colors.text, fontWeight: 800 }}>{(slot + 1) * 2} gems</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      }
+    >
+      {(mission, cell) => (
+        <tr key={mission.name}>
+          <td style={{ ...cell, fontWeight: 700 }}>{mission.name}</td>
+          <td style={{ ...cell, color: colors.muted, fontSize: 12 }}>{mission.requires === "Always" ? "—" : mission.requires}</td>
+          {slots.map((slot) => (
+            <td key={slot} style={cell}>
+              {mission.rule === "highestWave" && !wave
+                ? `${Math.round(mission.base[slot] * 100)}%`
+                : dailyTarget(mission, slot, wave).toLocaleString()}
+            </td>
+          ))}
+        </tr>
+      )}
+    </MissionPage>
+  );
+}
+
+function weeklyTierText(tier, wave) {
+  if (tier.rule === "mapWave") {
+    const target = wave ? weeklyTarget(tier, wave).toLocaleString() : `${Math.round(tier.base * 100)}% of your highest`;
+    return tier.text.replace("wave X", `wave ${target}`).replace("(a map other than your current one)", "another map");
+  }
+  if (tier.rule === "heroLevel") return `Purchase hero levels equal to ${weeklyTarget(tier, wave).toLocaleString()} \u00d7 your highest hero level.`;
+  return tier.text
+    .replace("X", weeklyTarget(tier, wave).toLocaleString())
+    .replace("(a hero you own)", "a chosen hero")
+    .replace("(random)", "chosen");
+}
+
+export function WeeklyMissionsView({ colors }) {
+  const [waveInput, wave, updateWave] = useHighestWave();
+
+  return (
+    <MissionPage
+      colors={colors}
+      title="Weekly Tasks"
+      notes={[
+        "Unlocks at wave 500. 10 tasks each week, picked at random with no repeats. Each has 3 stars, completed in order.",
+        "Ticket rewards are doubled with the weekly ticket purchase, plus 2% per level of the weekly tickets rune.",
+      ]}
+      waveInput={waveInput}
+      onWaveChange={updateWave}
+      minWidth={900}
+      rows={weeklyData}
+      columns={[...TASK_COLUMNS, ...MISSION_TIER_TICKETS.map((tickets, index) => ({
+        label: `${"\u2605".repeat(index + 1)} (${tickets} tickets)`,
+        value: (mission) => {
+          const tier = mission.tiers[index];
+          return tier.rule === "mapWave" && !wave ? tier.base : weeklyTarget(tier, wave);
+        },
+      }))]}
+    >
+      {(mission, cell) => (
+        <tr key={mission.name}>
+          <td style={{ ...cell, fontWeight: 700 }}>{mission.name}</td>
+          <td style={{ ...cell, color: colors.muted, fontSize: 12 }}>{mission.requires === "Always" ? "—" : mission.requires}</td>
+          {mission.tiers.map((tier, index) => (
+            <td key={index} style={{ ...cell, width: "24%" }}>{weeklyTierText(tier, wave)}</td>
+          ))}
+        </tr>
+      )}
+    </MissionPage>
   );
 }

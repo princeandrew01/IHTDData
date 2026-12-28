@@ -1,0 +1,1385 @@
+{
+ "daily": [
+  {
+   "name": "Total Waves",
+   "requires": "Always",
+   "base": [
+    100,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    2000,
+    2500
+   ],
+   "from": 1000,
+   "per": 1000,
+   "max": 30.0
+  },
+  {
+   "name": "Prestiges",
+   "requires": "Always",
+   "rule": "prestiges",
+   "base": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  {
+   "name": "Time Played",
+   "requires": "Never offered (not in the random pool)",
+   "base": [
+    900,
+    1800,
+    2700,
+    3600,
+    5400,
+    7200,
+    9000,
+    10800,
+    12600,
+    14400
+   ],
+   "rule": "time"
+  },
+  {
+   "name": "Hero Levels",
+   "requires": "Always",
+   "base": [
+    100,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    2000,
+    2500
+   ],
+   "from": 1000,
+   "per": 1000,
+   "max": 100.0
+  },
+  {
+   "name": "Super Critical Hits",
+   "requires": "Wave 500",
+   "base": [
+    100,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    2000,
+    2500
+   ],
+   "from": 1000,
+   "per": 500,
+   "max": 50.0
+  },
+  {
+   "name": "Skills Used",
+   "requires": "Always",
+   "base": [
+    50,
+    100,
+    150,
+    250,
+    350,
+    500,
+    750,
+    1000,
+    1500,
+    2500
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 10.0
+  },
+  {
+   "name": "Spells Used",
+   "requires": "Always",
+   "base": [
+    25,
+    50,
+    75,
+    100,
+    150,
+    200,
+    250,
+    300,
+    400,
+    500
+   ],
+   "from": 5000,
+   "per": 5000,
+   "max": 5.0
+  },
+  {
+   "name": "Enemies Killed",
+   "requires": "Always",
+   "base": [
+    1000,
+    2000,
+    3000,
+    4000,
+    5000,
+    6000,
+    7000,
+    8000,
+    9000,
+    10000
+   ],
+   "from": 1000,
+   "per": 2000,
+   "max": 10.0
+  },
+  {
+   "name": "Goblin Hoarders Killed",
+   "requires": "Always",
+   "base": [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50
+   ],
+   "from": 5000,
+   "per": 5000,
+   "max": 3.0
+  },
+  {
+   "name": "Power Mages Killed",
+   "requires": "Always",
+   "base": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "from": 5000,
+   "per": 5000,
+   "max": 2.5
+  },
+  {
+   "name": "Training Dummies Killed",
+   "requires": "Always",
+   "base": [
+    1,
+    1,
+    2,
+    2,
+    3,
+    3,
+    4,
+    4,
+    5,
+    5
+   ],
+   "from": 10000,
+   "per": 10000,
+   "max": 2.0
+  },
+  {
+   "name": "Ancient Shadows Killed",
+   "requires": "Wave 10,000",
+   "base": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "from": 10000,
+   "per": 10000,
+   "max": 2.5
+  },
+  {
+   "name": "Exotic Aliens Killed",
+   "requires": "Wave 15,000",
+   "base": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "from": 10000,
+   "per": 10000,
+   "max": 3.0
+  },
+  {
+   "name": "Synergies Active at Once",
+   "requires": "Always",
+   "base": [
+    5,
+    5,
+    6,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "from": 1000,
+   "per": 10000,
+   "max": 3.0
+  },
+  {
+   "name": "Super Gold Procs",
+   "requires": "Wave 500",
+   "base": [
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    850,
+    1000
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 20.0
+  },
+  {
+   "name": "Super Exp Procs",
+   "requires": "Wave 500",
+   "base": [
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    850,
+    1000
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 20.0
+  },
+  {
+   "name": "Super Energy Income Procs",
+   "requires": "Wave 1,000",
+   "base": [
+    5,
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    85,
+    100
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 20.0
+  },
+  {
+   "name": "Kills from Land Mines Spell",
+   "requires": "Always",
+   "base": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    75,
+    100,
+    125,
+    150
+   ]
+  },
+  {
+   "name": "Kills from Skill Damage",
+   "requires": "Always",
+   "base": [
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    850,
+    1000
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 10.0
+  },
+  {
+   "name": "Kills w/ Debuff Skill Effect",
+   "requires": "Always",
+   "base": [
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    850,
+    1000
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 6.0
+  },
+  {
+   "name": "Kills w/ Resource Skill Effect",
+   "requires": "Always",
+   "base": [
+    50,
+    100,
+    200,
+    300,
+    400,
+    500,
+    600,
+    700,
+    850,
+    1000
+   ],
+   "from": 2000,
+   "per": 2000,
+   "max": 15.0
+  },
+  {
+   "name": "Highest Wave",
+   "requires": "Always",
+   "rule": "highestWave",
+   "base": [
+    0.7,
+    0.73,
+    0.76,
+    0.79,
+    0.82,
+    0.85,
+    0.88,
+    0.91,
+    0.93,
+    0.95
+   ]
+  },
+  {
+   "name": "Ultimus Bosses Killed",
+   "requires": "Wave 8,000 (not on the same day as Supreme Ultimus)",
+   "base": [
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    4
+   ],
+   "from": 10000,
+   "per": 10000,
+   "max": 2.5
+  },
+  {
+   "name": "Supreme Shadows Killed",
+   "requires": "Wave 15,000",
+   "base": [
+    1,
+    1,
+    1,
+    2,
+    2,
+    2,
+    3,
+    3,
+    3,
+    4
+   ],
+   "from": 20000,
+   "per": 10000,
+   "max": 3.5
+  },
+  {
+   "name": "Ultra Critical Hits",
+   "requires": "Wave 10,000",
+   "base": [
+    100,
+    250,
+    400,
+    600,
+    800,
+    1000,
+    1250,
+    1500,
+    2000,
+    2500
+   ],
+   "from": 10000,
+   "per": 2000,
+   "max": 25.0
+  },
+  {
+   "name": "Ultra Gold Procs on Boss",
+   "requires": "Wave 10,000",
+   "base": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100
+   ],
+   "from": 10000,
+   "per": 5000,
+   "max": 10.0
+  },
+  {
+   "name": "Ultra Exp Procs on Boss",
+   "requires": "Wave 10,000",
+   "base": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100
+   ],
+   "from": 10000,
+   "per": 5000,
+   "max": 10.0
+  },
+  {
+   "name": "Ultra Energy Income Procs",
+   "requires": "Wave 10,000",
+   "base": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100
+   ],
+   "from": 10000,
+   "per": 5000,
+   "max": 10.0
+  },
+  {
+   "name": "Boss Kills from Automation",
+   "requires": "Wave 10,000 + auto bosses unlocked",
+   "base": [
+    2,
+    3,
+    4,
+    6,
+    8,
+    10,
+    12,
+    13,
+    14,
+    15
+   ],
+   "from": 12500,
+   "per": 5000,
+   "max": 10.0
+  },
+  {
+   "name": "Ultra Boss Kills from Automation",
+   "requires": "Wave 10,000 + automation for goblins, power mages, shadows or aliens",
+   "base": [
+    1,
+    1,
+    2,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "from": 12500,
+   "per": 10000,
+   "max": 4.0
+  },
+  {
+   "name": "Instant Spell Procs",
+   "requires": "Wave 10,000 + instant spell cooldown chance",
+   "base": [
+    2,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    20
+   ],
+   "from": 15000,
+   "per": 4000,
+   "max": 10.0
+  },
+  {
+   "name": "Instant Skill Procs",
+   "requires": "Wave 10,000 + instant skill cooldown chance",
+   "base": [
+    15,
+    30,
+    45,
+    60,
+    75,
+    90,
+    105,
+    120,
+    135,
+    150
+   ],
+   "from": 15000,
+   "per": 2500,
+   "max": 15.0
+  },
+  {
+   "name": "Free Hero Level Procs",
+   "requires": "Wave 25,000 + free hero level chance",
+   "base": [
+    50,
+    100,
+    150,
+    200,
+    250,
+    300,
+    350,
+    400,
+    450,
+    500
+   ],
+   "from": 25000,
+   "per": 1500,
+   "max": 20.0
+  },
+  {
+   "name": "Skip Enemy Wave HP Procs",
+   "requires": "Wave 25,000 + enemy HP skip chance",
+   "base": [
+    10,
+    20,
+    30,
+    40,
+    50,
+    60,
+    70,
+    80,
+    90,
+    100
+   ],
+   "from": 25000,
+   "per": 1000,
+   "max": 20.0
+  },
+  {
+   "name": "Golden Ultra Boss Kills",
+   "requires": "Wave 25,000 + golden boss chance",
+   "base": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ],
+   "from": 30000,
+   "per": 10000,
+   "max": 3.0
+  },
+  {
+   "name": "Mimic Boss Chest Kills",
+   "requires": "Wave 35,000 + mimic chests",
+   "base": [
+    5,
+    10,
+    15,
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50
+   ],
+   "from": 35000,
+   "per": 1500,
+   "max": 15.0
+  },
+  {
+   "name": "Supreme Ultimus Kills",
+   "requires": "Wave 35,000 (not on the same day as Ultimus)",
+   "base": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  }
+ ],
+ "weekly": [
+  {
+   "name": "Map Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Pass wave X on (a map other than your current one).",
+     "rule": "mapWave",
+     "base": 0.8
+    },
+    {
+     "text": "Pass wave X on (a map other than your current one).",
+     "rule": "mapWave",
+     "base": 0.85
+    },
+    {
+     "text": "Pass wave X on (a map other than your current one).",
+     "rule": "mapWave",
+     "base": 0.9
+    }
+   ]
+  },
+  {
+   "name": "Wave Grinder",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Pass X total waves.",
+     "base": 5000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Pass X total waves.",
+     "base": 20000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Pass X total waves.",
+     "base": 50000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    }
+   ]
+  },
+  {
+   "name": "Hero Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Pass X waves with at least 1 of (a hero you own) on the field.",
+     "base": 750,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    },
+    {
+     "text": "Pass X waves with at least 2 of (a hero you own) on the field.",
+     "base": 3500,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    },
+    {
+     "text": "Pass X waves with at least 3 of (a hero you own) on the field.",
+     "base": 7500,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    }
+   ]
+  },
+  {
+   "name": "Synergy Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Pass X waves with at least 2 synergies active on (a hero you own).",
+     "base": 750,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    },
+    {
+     "text": "Pass X waves with at least 3 synergies active on (a hero you own).",
+     "base": 3500,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    },
+    {
+     "text": "Pass X waves with at least 4 synergies active on (a hero you own).",
+     "base": 7500,
+     "from": 1000,
+     "per": 4000,
+     "max": 7.0
+    }
+   ]
+  },
+  {
+   "name": "Mob Slayer",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X total enemies.",
+     "base": 25000,
+     "from": 1000,
+     "per": 4000,
+     "max": 5.0
+    },
+    {
+     "text": "Kill X total enemies.",
+     "base": 100000,
+     "from": 1000,
+     "per": 4000,
+     "max": 5.0
+    },
+    {
+     "text": "Kill X total enemies.",
+     "base": 250000,
+     "from": 1000,
+     "per": 4000,
+     "max": 5.0
+    }
+   ]
+  },
+  {
+   "name": "Boss Slayer",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X wave bosses.",
+     "base": 2500,
+     "from": 1000,
+     "per": 4000,
+     "max": 4.0
+    },
+    {
+     "text": "Kill X Goblin Hoarders.",
+     "base": 60,
+     "from": 1000,
+     "per": 4000,
+     "max": 4.0
+    },
+    {
+     "text": "Kill X Power Mages.",
+     "base": 20,
+     "from": 1000,
+     "per": 4000,
+     "max": 4.0
+    }
+   ]
+  },
+  {
+   "name": "Ultra Boss Slayer",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X Training Dummies.",
+     "base": 2,
+     "from": 1000,
+     "per": 6000,
+     "max": 4.0
+    },
+    {
+     "text": "Kill X Ancient Shadows.",
+     "base": 10,
+     "from": 4000,
+     "per": 6000,
+     "max": 3.0
+    },
+    {
+     "text": "Kill X Exotic Aliens.",
+     "base": 15,
+     "from": 4000,
+     "per": 6000,
+     "max": 3.0
+    }
+   ]
+  },
+  {
+   "name": "Class Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X enemies with Melee, Mage or Range heroes.",
+     "base": 5000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Kill X enemies with Melee, Mage or Range heroes.",
+     "base": 20000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Kill X enemies with Melee, Mage or Range heroes.",
+     "base": 50000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    }
+   ]
+  },
+  {
+   "name": "Skill Killer",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X enemies with damage skills.",
+     "base": 1250,
+     "from": 1000,
+     "per": 1000,
+     "max": 25.0
+    },
+    {
+     "text": "Kill X enemies with damage skills.",
+     "base": 5000,
+     "from": 1000,
+     "per": 1000,
+     "max": 25.0
+    },
+    {
+     "text": "Kill X enemies with damage skills.",
+     "base": 12500,
+     "from": 1000,
+     "per": 1000,
+     "max": 25.0
+    }
+   ]
+  },
+  {
+   "name": "Spell Killer",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X enemies while the (random) spell is active.",
+     "base": 500,
+     "from": 2000,
+     "per": 5000,
+     "max": 7.0
+    },
+    {
+     "text": "Kill X enemies while the (random) spell is active.",
+     "base": 2000,
+     "from": 2000,
+     "per": 5000,
+     "max": 7.0
+    },
+    {
+     "text": "Kill X enemies while the (random) spell is active.",
+     "base": 5000,
+     "from": 2000,
+     "per": 5000,
+     "max": 7.0
+    }
+   ]
+  },
+  {
+   "name": "Critical Master",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Kill X enemies with Critical hits.",
+     "base": 1000,
+     "from": 1000,
+     "per": 1000,
+     "max": 50.0
+    },
+    {
+     "text": "Kill X enemies with Super Critical hits.",
+     "base": 1000,
+     "from": 2500,
+     "per": 1000,
+     "max": 20.0
+    },
+    {
+     "text": "Kill X enemies with Ultra Critical hits.",
+     "base": 1000,
+     "from": 7500,
+     "per": 1000,
+     "max": 20.0,
+     "below7500": {
+      "base": 2500,
+      "from": 2500,
+      "per": 1000,
+      "max": 35.0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Debuff Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Use Sorcerer's Stun, Elementalist's Confuse or Skymage's Teleport skill on X enemies.",
+     "base": 1000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Use Sorcerer's Stun, Elementalist's Confuse or Skymage's Teleport skill on X enemies.",
+     "base": 2000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    },
+    {
+     "text": "Use Sorcerer's Stun, Elementalist's Confuse or Skymage's Teleport skill on X enemies.",
+     "base": 3000,
+     "from": 1000,
+     "per": 4000,
+     "max": 6.0
+    }
+   ]
+  },
+  {
+   "name": "Buff Specialist",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Use Druid's Damage Boost, Wizard's Speed Boost or Warlock's Cooldown Boost skill on X heroes.",
+     "base": 1000,
+     "from": 1000,
+     "per": 2000,
+     "max": 12.0
+    },
+    {
+     "text": "Use Druid's Damage Boost, Wizard's Speed Boost or Warlock's Cooldown Boost skill on X heroes.",
+     "base": 3000,
+     "from": 1000,
+     "per": 2000,
+     "max": 12.0
+    },
+    {
+     "text": "Use Druid's Damage Boost, Wizard's Speed Boost or Warlock's Cooldown Boost skill on X heroes.",
+     "base": 5000,
+     "from": 1000,
+     "per": 2000,
+     "max": 12.0
+    }
+   ]
+  },
+  {
+   "name": "Gold Master",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Tag X enemies with Hunter's Gold Lust skill.",
+     "base": 1000,
+     "from": 1000,
+     "per": 2000,
+     "max": 20.0
+    },
+    {
+     "text": "Earn Super Gold from X enemy kills.",
+     "base": 1000,
+     "from": 2500,
+     "per": 1000,
+     "max": 15.0
+    },
+    {
+     "text": "Earn Ultra Gold from X enemy kills.",
+     "base": 1000,
+     "from": 7500,
+     "per": 1000,
+     "max": 20.0,
+     "below7500": {
+      "base": 2500,
+      "from": 2500,
+      "per": 1000,
+      "max": 35.0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Exp Master",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Tag X enemies with Archer's Exp Bonus skill.",
+     "base": 1000,
+     "from": 1000,
+     "per": 2000,
+     "max": 20.0
+    },
+    {
+     "text": "Earn Super Exp from X enemy kills.",
+     "base": 1000,
+     "from": 2500,
+     "per": 1000,
+     "max": 15.0
+    },
+    {
+     "text": "Earn Ultra Exp from X enemy kills.",
+     "base": 1000,
+     "from": 7500,
+     "per": 1000,
+     "max": 20.0,
+     "below7500": {
+      "base": 2500,
+      "from": 2500,
+      "per": 1000,
+      "max": 35.0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Energy Master",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Tag X enemies with Arbalest's Energy Source skill.",
+     "base": 1000,
+     "from": 1000,
+     "per": 2000,
+     "max": 20.0
+    },
+    {
+     "text": "Earn Super Energy income from X waves.",
+     "base": 500,
+     "from": 2500,
+     "per": 4000,
+     "max": 8.0
+    },
+    {
+     "text": "Earn Ultra Energy income from X waves.",
+     "base": 250,
+     "from": 7500,
+     "per": 2500,
+     "max": 15.0,
+     "below7500": {
+      "base": 1000,
+      "from": 2500,
+      "per": 4000,
+      "max": 15.0
+     }
+    }
+   ]
+  },
+  {
+   "name": "Daily Player",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Claim X daily gifts.",
+     "base": 1
+    },
+    {
+     "text": "Claim X daily gifts.",
+     "base": 3
+    },
+    {
+     "text": "Claim X daily gifts.",
+     "base": 5
+    }
+   ]
+  },
+  {
+   "name": "Task Master",
+   "requires": "Always",
+   "tiers": [
+    {
+     "text": "Complete X daily tasks.",
+     "base": 10
+    },
+    {
+     "text": "Complete X daily tasks.",
+     "base": 25
+    },
+    {
+     "text": "Complete X daily tasks.",
+     "base": 45
+    }
+   ]
+  },
+  {
+   "name": "Buy Upgrades I",
+   "requires": "Up to wave 15,000 only",
+   "tiers": [
+    {
+     "text": "Purchase X hero levels.",
+     "base": 10,
+     "from": 2000,
+     "per": 4000,
+     "max": 5.0,
+     "rule": "heroLevel"
+    },
+    {
+     "text": "Purchase X Research upgrades.",
+     "base": 100,
+     "from": 1000,
+     "per": 600,
+     "max": 25.0
+    },
+    {
+     "text": "Purchase X Prestige upgrades.",
+     "base": 100,
+     "from": 1000,
+     "per": 300,
+     "max": 50.0
+    }
+   ]
+  },
+  {
+   "name": "Buy Upgrades II",
+   "requires": "Wave 10,000",
+   "tiers": [
+    {
+     "text": "Spend X gems.",
+     "base": 750
+    },
+    {
+     "text": "Purchase X Technology upgrades.",
+     "base": 10,
+     "from": 10000,
+     "per": 10000,
+     "max": 5.0
+    },
+    {
+     "text": "Purchase X Ultimus upgrades.",
+     "base": 25,
+     "from": 10000,
+     "per": 7500,
+     "max": 10.0
+    }
+   ]
+  },
+  {
+   "name": "Automation Boosts",
+   "requires": "Idle gold, exp and energy automation",
+   "tiers": [
+    {
+     "text": "Kill X enemies with the Gold Boost Automation Function equipped.",
+     "base": 100000
+    },
+    {
+     "text": "Kill X enemies with the Exp Boost Automation Function equipped.",
+     "base": 250000
+    },
+    {
+     "text": "Pass X waves with the Energy Boost Automation Function equipped.",
+     "base": 50000,
+     "from": 15000,
+     "per": 10000,
+     "max": 3.0
+    }
+   ]
+  },
+  {
+   "name": "Automation Progress",
+   "requires": "Auto prestige, bosses and goblins unlocked",
+   "tiers": [
+    {
+     "text": "Auto-Prestige X times.",
+     "base": 2
+    },
+    {
+     "text": "Kill X wave bosses spawned from Automation.",
+     "base": 25,
+     "from": 10000,
+     "per": 2500,
+     "max": 10.0
+    },
+    {
+     "text": "Kill X ultra bosses spawned from Automation.",
+     "base": 10,
+     "from": 10000,
+     "per": 5000,
+     "max": 5.0
+    }
+   ]
+  },
+  {
+   "name": "Instant Power",
+   "requires": "Instant skill and spell cooldown chances",
+   "tiers": [
+    {
+     "text": "Proc X instant skill cooldowns.",
+     "base": 150,
+     "from": 10000,
+     "per": 2500,
+     "max": 15.0
+    },
+    {
+     "text": "Proc X instant spell cooldowns on the Rags-to-Riches gold spell.",
+     "base": 10,
+     "from": 10000,
+     "per": 2500,
+     "max": 15.0
+    },
+    {
+     "text": "Proc X instant spell cooldowns on the Trainee exp spell.",
+     "base": 15,
+     "from": 10000,
+     "per": 2500,
+     "max": 15.0
+    }
+   ]
+  },
+  {
+   "name": "Free Skips",
+   "requires": "Wave 20,000 + all three free skip chances",
+   "tiers": [
+    {
+     "text": "Proc X hero level skips.",
+     "base": 250,
+     "from": 20000,
+     "per": 400,
+     "max": 75.0
+    },
+    {
+     "text": "Proc X enemy wave HP skips.",
+     "base": 100,
+     "from": 20000,
+     "per": 600,
+     "max": 35.0
+    },
+    {
+     "text": "Proc X Alien/Shadow HP skips.",
+     "base": 1,
+     "from": 25000,
+     "per": 15000,
+     "max": 3.0
+    }
+   ]
+  },
+  {
+   "name": "Golden Hunter",
+   "requires": "Wave 25,000 + golden boss chances",
+   "tiers": [
+    {
+     "text": "Kill X Golden Goblin Hoarders.",
+     "base": 12,
+     "from": 25000,
+     "per": 40000,
+     "max": 2.0
+    },
+    {
+     "text": "Kill X Golden Power Mages.",
+     "base": 5,
+     "from": 25000,
+     "per": 40000,
+     "max": 2.0
+    },
+    {
+     "text": "Kill X Golden Training Dummies.",
+     "base": 1,
+     "from": 25000,
+     "per": 40000,
+     "max": 2.0
+    }
+   ]
+  },
+  {
+   "name": "Supreme Hunter",
+   "requires": "Wave 35,000",
+   "tiers": [
+    {
+     "text": "Kill X Supreme Shadows.",
+     "base": 10,
+     "from": 35000,
+     "per": 5000,
+     "max": 5.0
+    },
+    {
+     "text": "Kill X Supreme Aliens.",
+     "base": 2,
+     "from": 35000,
+     "per": 15000,
+     "max": 2.5
+    },
+    {
+     "text": "Kill X Supreme Ultimus.",
+     "base": 3
+    }
+   ]
+  }
+ ]
+}

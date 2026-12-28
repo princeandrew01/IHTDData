@@ -1,6 +1,21 @@
 const MS_PER_DAY = 86400000;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
 
+export const HIGHEST_WAVE_KEY = "eventHighestWave";
+
+// Damage and Kill Gold are doubled, then from wave 2,000 also scaled by 1 + highest wave / 10,000.
+export function damageGoldMultiplier(highestWave) {
+  const scale = highestWave >= 2000 ? 1 + highestWave / 10000 : 1;
+  return Math.round(2 * scale * 10) / 10;
+}
+
+// An event's bonuses with the wave-based values filled in for the saved highest wave.
+export function eventBonuses(event, highestWave = Number(localStorage.getItem(HIGHEST_WAVE_KEY)) || 0) {
+  if (event.key !== "damage_gold") return event.bonuses;
+  const value = highestWave > 0 ? `${damageGoldMultiplier(highestWave)}x` : "2x \u00d7 (1 + wave/10,000)";
+  return event.bonuses.map((bonus) => ({ ...bonus, value }));
+}
+
 function positiveModulo(value, modulus) {
   return ((value % modulus) + modulus) % modulus;
 }
