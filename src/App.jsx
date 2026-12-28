@@ -28,6 +28,7 @@ import tournamentData from "./data/tournament.json";
 import ultimusData from "./data/ultimus.json";
 import runesData from "./data/runes.json";
 import heroAttributesData from "./data/hero_attributes.json";
+import ascensionUpgradesData from "./data/ascension_upgrades.json";
 import tournamentBracketsData from "./data/tournament_brackets.json";
 import STAT_UNITS from "./data/stat_units.json";
 import techTreeDisplayData from "./data/tech_tree_display.json";
@@ -168,6 +169,7 @@ const NAV_GROUPS = [
       { key: "milestones", label: "Milestones", menuIcon: "_star 3610.png" },
       { key: "rankExp", label: "Rank Exp", menuIcon: "_killExp.png" },
       { key: "ascensionExp", label: "Ascension Exp", menuIcon: "_killExp.png" },
+      { key: "ascensionUpgrades", label: "Ascension Upgrades", menuIcon: "_killExp.png" },
       { key: "attributes", label: "Attributes", menuIcon: "_attributePoints_0.png" },
       { key: "combatStyles", label: "Combat Styles", menuIcon: "icon_scale.png" },
       { key: "masteries", label: "Masteries", menuIcon: "_mastery_2.png" },
@@ -233,6 +235,7 @@ const NAV_GROUPS = [
     label: "Calculators",
     items: [
       { key: "rankRequired",  label: "Rank Required",    menuIcon: "_attributePoints_0.png" },
+      { key: "ascensionRequired", label: "Ascension Required", menuIcon: "_killExp.png" },
       { key: "enemyHp",       label: "Enemy HP",         menuIcon: "_bosses.png" },
       { key: "heroGoldCost",  label: "Hero Gold Cost",   menuIcon: "_gold.png" },
       { key: "ultimusTokens", label: "Ultimus Tokens",   menuIcon: "ultimusBoss.png" },
@@ -429,6 +432,8 @@ function sumTotalCost(item, sectionFormula) {
   if (baseCost === undefined || maxLevel === undefined) return null;
   if (formula === "none") return null;
 
+  if (formula === "ascension") return ascUpgradeTotalCost(item, maxLevel);
+
   const special = specialTotalCost(item, sectionFormula);
   if (special !== null) return special;
 
@@ -582,7 +587,7 @@ function CostModal({ item, sectionFormula, onClose }) {
             cumulativeLabel = fmt(cumulativeCost);
           }
         } else {
-          const levelCost = getUpgradeCostAtLevel(level, item, sectionFormula);
+          const levelCost = formula === "ascension" ? ascUpgradeLevelCost(item, level) : getUpgradeCostAtLevel(level, item, sectionFormula);
           cumulativeCost = typeof cumulativeCost === "bigint" || typeof levelCost === "bigint"
             ? BigInt(cumulativeCost) + BigInt(levelCost)
             : cumulativeCost + levelCost;
@@ -596,7 +601,9 @@ function CostModal({ item, sectionFormula, onClose }) {
       if (level < clampedStart) continue;
 
       let bonusLabel = "-";
-      if (hasStatValue) {
+      if (item.bonusAt) {
+        bonusLabel = item.bonusAt(level, fmt);
+      } else if (hasStatValue) {
         const totalStatValue = isProgressiveItem(item)
           ? progressiveTotal(item.statAmt, level)
           : (hasBaseStat ? item.baseAmt + item.statAmt * level : item.statAmt * level);
@@ -623,7 +630,7 @@ function CostModal({ item, sectionFormula, onClose }) {
 
   const { rows: displayRows, rangeCostStart } = rows;
 
-  const summaryStatLabel = hasStatValue
+  const summaryStatLabel = item.perLevelLabel ? item.perLevelLabel : hasStatValue
     ? formatStat(item.statAmt, item.statKey)
     : typeof item.reward === "number"
       ? `${fmt(item.reward)}${rewardUnitSym(item.rewardUnit)}`
@@ -830,6 +837,167 @@ function AscensionExpView() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────
+// ASCENSION UPGRADES + ASCENSION REQUIRED CALCULATOR
+// ─────────────────────────────────────────────
+// Buying level L costs baseCost × (1 + floor(L / 5)) ascension points.
+function ascUpgradeLevelCost(upgrade, level) {
+  return upgrade.baseCost * (1 + Math.floor(level / 5));
+}
+
+function ascUpgradeTotalCost(upgrade, targetLevel) {
+  let total = 0;
+  for (let level = 1; level <= targetLevel; level += 1) total += ascUpgradeLevelCost(upgrade, level);
+  return total;
+}
+
+function ascUpgradeEffect(upgrade, level, fmt) {
+  if (upgrade.kind === "multiplicative") return level > 0 ? `×${fmt(Math.pow(upgrade.statAmt, level))}` : "—";
+  const amount = upgrade.kind === "progressive" ? (upgrade.statAmt * level * (level + 1)) / 2 : Math.round(upgrade.statAmt * level * 100) / 100;
+  if (amount === 0) return "—";
+  return `${upgrade.negative ? "-" : "+"}${amount.toLocaleString()}${upgrade.unit}`;
+}
+
+function ascUpgradePerLevel(upgrade) {
+  if (upgrade.kind === "multiplicative") return `×${upgrade.statAmt} (multiplies)`;
+  if (upgrade.kind === "progressive") return `+${upgrade.statAmt}% × level (stacks up)`;
+  return `${upgrade.negative ? "-" : "+"}${upgrade.statAmt}${upgrade.unit}`;
+}
+
+// Ascending to level L grants L points, so a hero has earned L(L+1)/2 by then.
+function ascensionsForPoints(points) {
+  let level = 0;
+  while ((level * (level + 1)) / 2 < points) level += 1;
+  return level;
+}
+
+const ASCENSION_UPGRADE_GROUPS = [
+  { key: "personal", label: "Personal Upgrades", upgrades: ascensionUpgradesData.filter((upgrade) => !upgrade.allHeroes) },
+  { key: "global", label: "Global Upgrades", upgrades: ascensionUpgradesData.filter((upgrade) => upgrade.allHeroes) },
+];
+
+function AscensionGroupBanner({ label, detail }) {
+  return (
+    <div style={{ background: `linear-gradient(180deg, #3a6eb0 0%, ${colors.bannerBg} 100%)`, border: "1px solid #4a7ec0", borderRadius: 8, padding: "8px 20px", marginBottom: 14, textAlign: "center", boxShadow: "0 2px 8px rgba(0,0,0,0.4)" }}>
+      <div style={{ fontSize: 14, fontWeight: 800, color: colors.bannerText, letterSpacing: "0.12em", textTransform: "uppercase", textShadow: "0 1px 4px rgba(0,0,0,0.6)" }}>{label}</div>
+      {detail ? <div style={{ fontSize: 12, color: colors.bannerText, opacity: 0.8, marginTop: 2 }}>{detail}</div> : null}
+    </div>
+  );
+}
+
+function AscensionPageHeader({ title, subtitle }) {
+  return (
+    <div style={{ marginBottom: 20, display: "flex", alignItems: "center", gap: 12 }}>
+      <img src={getIconUrl("_killExp.png")} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+      <div>
+        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>{title}</div>
+        <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>{subtitle}</div>
+      </div>
+    </div>
+  );
+}
+
+const ASCENSION_SECTION = {
+  label: "Ascension Upgrades",
+  menuIcon: "_killExp.png",
+  costFormula: "ascension",
+  groups: Object.fromEntries(ASCENSION_UPGRADE_GROUPS.map((group) => [group.label, group.upgrades.map((upgrade) => ({
+    ...upgrade,
+    costFormula: "ascension",
+    costCurrency: "Points",
+    perLevelLabel: ascUpgradePerLevel(upgrade),
+    bonusAt: (level, fmt) => ascUpgradeEffect(upgrade, level, fmt),
+  }))])),
+};
+
+const ASCENSION_CALC_STORAGE_KEY = "ascensionRequiredLevels";
+
+function AscensionRequiredView() {
+  const fmt = useFmt();
+  const isMobile = useIsMobile();
+  const [levels, setLevels] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ASCENSION_CALC_STORAGE_KEY));
+      return saved && typeof saved === "object" ? saved : {};
+    } catch {
+      return {};
+    }
+  });
+
+  function saveLevels(next) {
+    setLevels(next);
+    localStorage.setItem(ASCENSION_CALC_STORAGE_KEY, JSON.stringify(next));
+  }
+
+  const targetFor = (upgrade) => Math.min(upgrade.maxLevel, Math.max(0, Number.parseInt(levels[upgrade.id], 10) || 0));
+  const totalPoints = ascensionUpgradesData.reduce((sum, upgrade) => sum + ascUpgradeTotalCost(upgrade, targetFor(upgrade)), 0);
+  const hasInputs = totalPoints > 0;
+  const ascensions = ascensionsForPoints(totalPoints);
+  const spare = (ascensions * (ascensions + 1)) / 2 - totalPoints;
+  // To ascend N times a hero has to reach rank 5000 at ascensions 0 to N-1.
+  let totalExp = 0;
+  for (let level = 0; level < ascensions; level += 1) totalExp += rankExpForLevel(ASCENSION_RANK, level);
+
+  const results = [
+    ["Total Points Needed", totalPoints.toLocaleString(), colors.gold],
+    ["Ascensions Needed", hasInputs ? ascensions.toLocaleString() : "—", colors.accent],
+    ["Spare Points", hasInputs ? spare.toLocaleString() : "—", colors.text],
+    ["Total EXP To Ascend", hasInputs ? fmt(totalExp) : "—", colors.positive],
+  ];
+
+  return (
+    <div>
+      <AscensionPageHeader title="Ascension Required" subtitle="Enter your desired ascension upgrade levels to find how many times a hero needs to ascend." />
+      <ActionBar
+        onMax={() => saveLevels(Object.fromEntries(ascensionUpgradesData.map((upgrade) => [upgrade.id, String(upgrade.maxLevel)])))}
+        onClear={() => saveLevels({})}
+      />
+      <div style={{ marginBottom: 24, background: colors.panel, border: `1px solid ${hasInputs ? colors.accent : colors.border}`, borderRadius: 10, padding: "16px 20px", display: "flex", gap: 32, flexWrap: "wrap", alignItems: "center" }}>
+        {results.map(([label, value, color]) => (
+          <div key={label}>
+            <div style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>{label}</div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: hasInputs ? color : colors.muted }}>{value}</div>
+          </div>
+        ))}
+      </div>
+      {ASCENSION_UPGRADE_GROUPS.map((group) => (
+      <div key={group.key} style={{ marginBottom: 28 }}>
+      <AscensionGroupBanner label={group.label} detail={`${group.upgrades.reduce((sum, upgrade) => sum + ascUpgradeTotalCost(upgrade, targetFor(upgrade)), 0).toLocaleString()} points selected`} />
+      <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, 1fr)", gap: 8 }}>
+        {group.upgrades.map((upgrade) => {
+          const target = targetFor(upgrade);
+          return (
+            <div key={upgrade.id} style={{ background: `linear-gradient(180deg, #2a5c96 0%, ${colors.header} 100%)`, border: `1px solid ${target > 0 ? colors.accent + "88" : colors.border}`, borderRadius: 8, padding: 12, display: "flex", gap: 12, alignItems: "center" }}>
+              <div style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 8, background: upgrade.bgColor, border: `2px solid ${upgrade.borderColor}`, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+                <img src={getIconUrl(upgrade.icon)} alt="" style={{ width: 32, height: 32, objectFit: "contain" }} />
+              </div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: colors.text, marginBottom: 4 }}>{upgrade.name}</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <input
+                    type="number" min={0} max={upgrade.maxLevel}
+                    aria-label={`${upgrade.name} level`}
+                    placeholder={`Max: ${upgrade.maxLevel}`}
+                    value={levels[upgrade.id] ?? ""}
+                    onChange={(event) => saveLevels({ ...levels, [upgrade.id]: event.target.value })}
+                    onBlur={(event) => { if (event.target.value !== "") saveLevels({ ...levels, [upgrade.id]: String(targetFor(upgrade)) }); }}
+                    style={{ background: "#0f2640", border: `1px solid ${target > 0 ? colors.accent : colors.border}`, borderRadius: 6, color: colors.text, padding: "7px 10px", fontSize: 14, fontFamily: "inherit", width: 110, textAlign: "center", outline: "none" }}
+                  />
+                  <button onClick={() => saveLevels({ ...levels, [upgrade.id]: String(upgrade.maxLevel) })} style={{ background: colors.accent + "22", border: `1px solid ${colors.accent}66`, borderRadius: 5, color: colors.accent, padding: "4px 10px", cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700 }}>Max</button>
+                  {target > 0 ? <span style={{ fontSize: 12, color: colors.gold }}>{ascUpgradeTotalCost(upgrade, target).toLocaleString()} pts</span> : null}
+                  {target > 0 ? <span style={{ fontSize: 12, color: colors.positive }}>{ascUpgradeEffect(upgrade, target, fmt)}</span> : null}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      </div>
+      ))}
     </div>
   );
 }
@@ -5411,6 +5579,13 @@ function SheetView({ sectionData, onOpen }) {
                   <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 4 }}>
                     <div style={{ color: colors.text, fontWeight: 700, fontSize: 15, lineHeight: 1.2 }}>{item.name}</div>
 
+                    {item.bonusAt ? (
+                      <div style={{ fontSize: 13, color: colors.muted }}>Per level <span style={{ color: colors.accent, fontWeight: 700 }}>{item.perLevelLabel}</span></div>
+                    ) : null}
+                    {item.bonusAt ? (
+                      <div style={{ fontSize: 13, color: colors.muted }}>Max <span style={{ color: colors.positive, fontWeight: 700 }}>{item.bonusAt(item.maxLevel, fmt)}</span></div>
+                    ) : null}
+
                     {rewardLabel && rewardValue != null ? (
                       <div style={{ fontSize: 13, color: colors.muted }}>
                         Bonus <span style={{ color: Number(rewardValue) < 0 ? colors.positive : colors.accent, fontWeight: 700 }}>{isProgressiveItem(item) ? formatStat(progressiveTotal(Number(item.statAmt) || 0, Number(item.maxLevel) || 0), item.statKey) : `${Number(rewardValue) > 0 ? "+" : ""}${fmt(rewardValue)}${item.reward_type === "percent" ? "%" : rewardUnitSym(rewardLabel)}`}</span> {rewardLabel}
@@ -6535,6 +6710,8 @@ export default function App() {
           )}
           {activeKey === "rankExp"    && <RankExpView />}
           {activeKey === "ascensionExp" && <AscensionExpView />}
+          {activeKey === "ascensionUpgrades" && <SheetView sectionData={ASCENSION_SECTION} onOpen={item => openModal(item, "ascension")} />}
+          {activeKey === "ascensionRequired" && <AscensionRequiredView />}
           {activeKey === "attributes"   && <AttributesView />}
           {activeKey === "masteries" && (
             <Suspense fallback={lazyFallback}>

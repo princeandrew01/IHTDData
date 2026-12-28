@@ -28,6 +28,7 @@ function getHomeSections(colors, isAdmin) {
         { key: "milestones", label: "Milestones", icon: "_star 3610.png", desc: "Filter milestones by level and bonus" },
         { key: "rankExp", label: "Rank Exp", icon: "_killExp.png", desc: "Experience per rank level, with ascensions" },
         { key: "ascensionExp", label: "Ascension Exp", icon: "_killExp.png", desc: "Experience required per ascension" },
+        { key: "ascensionUpgrades", label: "Ascension Upgrades", icon: "_killExp.png", desc: "Ascension point upgrades and costs" },
         { key: "attributes", label: "Attributes", icon: "_attributePoints_0.png", desc: "Personal and global attribute costs" },
         { key: "combatStyles", label: "Combat Styles", icon: "icon_scale.png", desc: "Combat style bonuses and rank requirements" },
         { key: "masteries", label: "Masteries", icon: "_mastery_2.png", desc: "Hero mastery bonuses and progression" },
@@ -93,6 +94,7 @@ function getHomeSections(colors, isAdmin) {
       color: colors.accent,
       items: [
         { key: "rankRequired", label: "Rank Required", icon: "_attributePoints_0.png", desc: "Min rank needed for your attribute levels" },
+        { key: "ascensionRequired", label: "Ascension Required", icon: "_killExp.png", desc: "Ascensions needed for your upgrade levels" },
         { key: "enemyHp", label: "Enemy HP", icon: "_bosses.png", desc: "Enemy HP by wave with player reductions" },
         { key: "heroGoldCost", label: "Hero Gold Cost", icon: "_gold.png", desc: "Gold cost to level up a hero" },
         { key: "ultimusTokens", label: "Ultimus Tokens", icon: "ultimusBoss.png", desc: "Tokens from killing the Ultimus Boss" },
