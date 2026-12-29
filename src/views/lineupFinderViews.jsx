@@ -4,6 +4,7 @@ import mapsData from "../data/maps.json";
 import { COMBAT_STYLES, PLACEMENT_PERKS, simulateLineup } from "../lib/lineupSim";
 import { loadLineup, readSave } from "../lib/saveImport";
 import { SaveInstructions } from "./saveInstructions";
+import SearchWorker from "../lib/lineupSearch.worker.js?worker";
 import { logFormatter, sendToSimulator } from "./lineupSimViews";
 
 const SEARCH_SECONDS = 120;
@@ -98,12 +99,14 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
     const maps = map === ALL_MAPS ? mapsData.maps.map((_, number) => number) : [map];
     const count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
     workers.current = Array.from({ length: count }, (_, index) => {
-      const worker = new Worker(new URL("../lib/lineupSearch.worker.js", import.meta.url), { type: "module" });
-      worker.onmessage = ({ data }) => setRun((state) => ({
+      const worker = new SearchWorker();
+      const fail = (error) => { stop(); setRun((state) => ({ ...state, error })); };
+      worker.onmessage = ({ data }) => (data.error ? fail(data.error) : setRun((state) => ({
         ...state, searches: state.searches + 1,
         bests: !state.bests[data.map] || data.score > state.bests[data.map].score ? { ...state.bests, [data.map]: data } : state.bests,
-      }));
-      worker.onerror = (event) => { stop(); setRun((state) => ({ ...state, error: event.message || "The search could not run." })); };
+      })));
+      // No message means the browser never got the search started.
+      worker.onerror = (event) => fail(event.message || "The search could not start. Refresh the page (Ctrl + F5) and try again, or try an up to date Chrome, Edge or Firefox.");
       worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, leveling, fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined });
       return worker;
     });

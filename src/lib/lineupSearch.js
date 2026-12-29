@@ -17,10 +17,10 @@ const SPOT_COUNT = 10;
 export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank }, random = Math.random) {
   const { spots, expPerks: mapPerks } = profile.maps[map];
   const accountLevels = { ...upgrades, ...mapPerks };
-  const ids = heroesData.heroes.map((hero) => hero.id).filter((id) => profile.heroes[id]?.rank > 0 || given(id));
   const reset = (id) => !!fresh && id === leveling;
   const given = (id) => heroRank !== undefined && id === leveling;
   const rank = (id) => (given(id) ? heroRank : profile.heroes[id]?.rank ?? 0);
+  const ids = heroesData.heroes.map((hero) => hero.id).filter((id) => profile.heroes[id]?.rank > 0 || given(id));
   const milestones = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero.milestones.filter((entry) => entry.requirement <= level).length]));
   const styles = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, COMBAT_STYLES.filter((style) => rank(hero.id) >= style.rankReq).map((style) => style.id)]));
   // Attribute presets that differ from each other; 0 is what the hero uses now.
@@ -38,6 +38,8 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   const levelsFor = (id, preset) => (cache[`${id}:${preset}`] ??= reset(id)
     ? { ...profile.heroes[id]?.ascension, "mastery:level": 0 }
     : { ...profile.heroes[id]?.attributes[preset], ...profile.heroes[id]?.ascension });
+
+  if (!ids.length) throw new Error("This save has no ranked heroes to build a lineup from.");
 
   const pick = (list) => list[Math.floor(random() * list.length)];
   const randomSpot = () => Math.floor(random() * SPOT_COUNT);
@@ -80,8 +82,10 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
         team[i] = leveling === "empty" ? { id: null } : { id: leveling, style: styleSeed(leveling), leveling: true };
         continue;
       }
-      let id = pick(ids);
-      while (copies(team, id, i) >= MAX_COPIES || (leveling === id && copies(team, id, i) >= MAX_COPIES - 1)) id = pick(ids);
+      // With only a few heroes the spots left over stay empty.
+      const open = ids.filter((id) => copies(team, id, i) < (leveling === id ? MAX_COPIES - 1 : MAX_COPIES));
+      if (!open.length) continue;
+      const id = pick(open);
       team[i] = { id, style: styleSeed(id) };
     }
     if (needsShare && !team.some((member) => member.id === "veteran")) {
