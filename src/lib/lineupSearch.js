@@ -12,13 +12,15 @@ const SPOT_COUNT = 10;
 
 // options: profile (from the save), upgrades (account levels), map (0-based), level (milestone level),
 // leveling: "" none, "empty" keep a spot free, or the id of a hero being levelled (no milestones).
-// fresh: the levelled hero has just ascended, so it is rank 0 with no attributes or Skill Mastery.
-export function createSearch({ profile, upgrades, map, level, leveling, fresh }, random = Math.random) {
+// heroRank: the levelled hero's rank now, if not the save's. fresh: it has just ascended, so it has no
+// attributes or Skill Mastery.
+export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank }, random = Math.random) {
   const { spots, expPerks: mapPerks } = profile.maps[map];
   const accountLevels = { ...upgrades, ...mapPerks };
-  const ids = heroesData.heroes.map((hero) => hero.id).filter((id) => profile.heroes[id]?.rank > 0 || reset(id));
+  const ids = heroesData.heroes.map((hero) => hero.id).filter((id) => profile.heroes[id]?.rank > 0 || given(id));
   const reset = (id) => !!fresh && id === leveling;
-  const rank = (id) => (reset(id) ? 0 : profile.heroes[id]?.rank ?? 0);
+  const given = (id) => heroRank !== undefined && id === leveling;
+  const rank = (id) => (given(id) ? heroRank : profile.heroes[id]?.rank ?? 0);
   const milestones = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero.milestones.filter((entry) => entry.requirement <= level).length]));
   const styles = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, COMBAT_STYLES.filter((style) => rank(hero.id) >= style.rankReq).map((style) => style.id)]));
   // Attribute presets that differ from each other; 0 is what the hero uses now.

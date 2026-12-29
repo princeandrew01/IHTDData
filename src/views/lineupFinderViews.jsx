@@ -45,7 +45,11 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
   const [level, setLevel] = useState(lastRun?.level ?? 20000);
   const [leveling, setLeveling] = useState(lastRun?.leveling ?? "");
   const [fresh, setFresh] = useState(lastRun?.fresh ?? false);
+  // Blank means the save's rank, or 0 for a hero that has just ascended.
+  const [rankInput, setRankInput] = useState(lastRun?.rankInput ?? "");
   const levellingHero = !!leveling && leveling !== "empty";
+  const defaultRank = levellingHero && !fresh ? profile?.heroes[leveling]?.rank ?? 0 : 0;
+  const heroRank = rankInput === "" ? defaultRank : Math.max(0, Number.parseInt(rankInput, 10) || 0);
   // null: attacker first, then by hero name.
   const [sort, setSort] = useState(null);
   const [run, setRun] = useState(() => (lastRun ? { ...lastRun, running: false } : { running: false, seconds: 0, searches: 0, bests: {} }));
@@ -89,7 +93,7 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
   const start = () => {
     stop();
     const started = Date.now();
-    setRun({ running: true, seconds: 0, searches: 0, bests: {}, map, level, leveling, fresh });
+    setRun({ running: true, seconds: 0, searches: 0, bests: {}, map, level, leveling, fresh, rankInput });
     setShown(null);
     const maps = map === ALL_MAPS ? mapsData.maps.map((_, number) => number) : [map];
     const count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
@@ -100,7 +104,7 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
         bests: !state.bests[data.map] || data.score > state.bests[data.map].score ? { ...state.bests, [data.map]: data } : state.bests,
       }));
       worker.onerror = (event) => { stop(); setRun((state) => ({ ...state, error: event.message || "The search could not run." })); };
-      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, leveling, fresh: levellingHero && fresh });
+      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, leveling, fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined });
       return worker;
     });
     timer.current = setInterval(() => {
@@ -174,17 +178,22 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                   </select>
                 </label>
                 <label style={muted}>Levelling a hero{" "}
-                  <select value={leveling} disabled={run.running} onChange={(event) => setLeveling(event.target.value)} style={input}>
+                  <select value={leveling} disabled={run.running} onChange={(event) => { setLeveling(event.target.value); setRankInput(""); }} style={input}>
                     <option value="">No, use all 10 spots</option>
                     <option value="empty">Yes, leave a spot free</option>
                     {heroes.filter((hero) => profile.heroes[hero.id]?.rank > 0).map((hero) => <option key={hero.id} value={hero.id}>Yes: {hero.name}</option>)}
                   </select>
                 </label>
                 {levellingHero ? (
-                  <label style={muted}>
-                    <input type="checkbox" checked={fresh} disabled={run.running} onChange={(event) => setFresh(event.target.checked)} />{" "}
-                    Just ascended (rank 0)
-                  </label>
+                  <>
+                    <label style={muted}>Its rank now{" "}
+                      <input type="number" min={0} value={rankInput === "" ? defaultRank : rankInput} disabled={run.running} onChange={(event) => setRankInput(event.target.value)} style={{ ...input, width: 90 }} />
+                    </label>
+                    <label style={muted} title="No attributes or Skill Mastery">
+                      <input type="checkbox" checked={fresh} disabled={run.running} onChange={(event) => { setFresh(event.target.checked); setRankInput(""); }} />{" "}
+                      Just ascended
+                    </label>
+                  </>
                 ) : null}
                 {run.running
                   ? <button type="button" style={button} onClick={stop}>Stop</button>
