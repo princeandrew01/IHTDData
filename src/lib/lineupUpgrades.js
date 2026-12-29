@@ -128,6 +128,63 @@ const spellEntries = [
   spellEntry("mapInstant", "Snow Fort / Sunny Farm perk (% chance)", "instantSpell", 1, 18),
 ];
 
+// Synergy boosts the game applies to certain synergy levels: two Mastery upgrades, two name style
+// challenges and the synergy perks of Island Hideout and Snow Fort (entered as the percent they give).
+// "noMax": a map perk only counts on its own map, so Max leaves it alone.
+const synergyEntry = (id, name, stat, per, max, noMax = false) =>
+  ({ key: `synergy:${id}`, system: "Synergy boosts", name, category: "hero", stat, per, mode: "linear", max, noMax, scope: "account" });
+const synergyEntries = [
+  synergyEntry("mastery12", "Mastery: Tier 1+2 Synergy", "synergyTier12", 40, 10),
+  synergyEntry("mastery34", "Mastery: Tier 3+4 Synergy", "synergyTier34", 15, 10),
+  synergyEntry("colorChallenge", "Name color challenge (+5% all)", "synergyBonus", 5, 1),
+  synergyEntry("styleChallenge", "Name style challenge (+25% Tier 1+2)", "synergyTier12", 25, 1),
+  synergyEntry("map12", "Island Hideout perk: Tier 1+2 (%)", "synergyTier12", 1, 999, true),
+  synergyEntry("map34", "Island Hideout perk: Tier 3+4 (%)", "synergyTier34", 1, 999, true),
+  synergyEntry("map56", "Snow Fort perk: Tier 5+6 (%)", "synergyTier56", 1, 999, true),
+  synergyEntry("map78", "Snow Fort perk: Tier 7+8 (%)", "synergyTier78", 1, 999, true),
+];
+
+// Skill Mastery: the level belongs to a hero, the rest raise what every mastery gives.
+const masteryEntry = (id, name, per, max, stat = "masteryPower", noMax = false) =>
+  ({ key: `mastery:${id}`, system: "Skill Mastery", name, category: "exp", stat, per, mode: "linear", max, noMax, scope: "account" });
+const masteryEntries = [
+  masteryEntry("prestige", "Power Up: Mastery Skill Power", 1, 10),
+  masteryEntry("ultimus", "Ultimus: Mastery Skill Power", 5, 10),
+  masteryEntry("rune", "Rune: Mastery Skill Power", 1, 10),
+  masteryEntry("challenge", "All-mastery challenge (+10%)", 10, 1),
+  masteryEntry("map", "Map perk: Mastery Skill Power (%)", 1, 999, "masteryPower", true),
+  masteryEntry("wave", "Current wave (for Archer's mastery)", 1, UNCAPPED_LEVEL, "wave", true),
+];
+
+// What the map itself does, set by loading a lineup or by the Lineup EXP Finder. Never filled by Max.
+const mapEntry = (id, name, stat, per = 1) =>
+  ({ key: `map:${id}`, system: "Map perks", name, category: "exp", stat, per, mode: "linear", max: 999, noMax: true, scope: "account" });
+const mapEntries = [
+  mapEntry("rankExp", "Rank EXP (%)", "rankExp"),
+  mapEntry("superExpChance", "Super EXP chance (%)", "expSuperChance"),
+  mapEntry("superExpAmount", "Super EXP amount (%)", "expSuperAmount"),
+  mapEntry("ultraExpChance", "Ultra EXP chance (%)", "expUltraChance"),
+  mapEntry("ultraExpAmount", "Ultra EXP amount (%)", "expUltraAmount"),
+  mapEntry("milestoneBonus", "Milestone bonus (%)", "milestoneBonus"),
+  mapEntry("skillPower", "Skill Power (%)", "skillPowerPct"),
+  mapEntry("spellCooldown", "Spell cooldown reduction (%)", "spellCooldown", -1),
+  mapEntry("wavePerkEffect", "Wave perk effect (%)", "wavePerkEffect"),
+  mapEntry("expPenalty", "Map Rank EXP penalty (%)", "rankExp", -1),
+];
+
+// Wave perks picked in the current run, and what raises their effect.
+const waveEntry = (id, name, stat, per, max, noMax = false) =>
+  ({ key: `wave:${id}`, system: "Wave perks", name, category: "exp", stat, per, mode: "linear", max, noMax, scope: "account" });
+const waveEntries = [
+  waveEntry("killExp", "Kill EXP perks picked", "waveKillExp", 1, 999, true),
+  waveEntry("spellCd", "Spell Cooldown perks picked", "waveSpellCd", 1, 20, true),
+  waveEntry("rune", "Rune: Wave Perk Effect", "wavePerkEffect", 2, 10),
+  waveEntry("runeMaster", "Rune Master: Wave Perk Effect", "wavePerkEffect", 2, 999, true),
+  waveEntry("tournament", "Tournament: Wave Perk Effect", "wavePerkEffect", 2, 25),
+  waveEntry("ticket", "Ticket: Wave Perk Effect", "wavePerkEffect", 2, 25),
+  waveEntry("mastery", "Mastery: Wave Perks", "wavePerkEffect", 5, 10),
+];
+
 // Bought once for the whole account.
 export const UPGRADES = [
   ...fromSheet("research", "Research", research),
@@ -140,10 +197,18 @@ export const UPGRADES = [
   ...fromSheet("mastery", "Mastery", mastery),
   ...fromSheet("runes", "Runes", runes),
   ...spellEntries,
+  ...synergyEntries,
+  ...masteryEntries,
+  ...mapEntries,
+  ...waveEntries,
 ];
 
 // Bought separately on each hero.
-export const HERO_UPGRADES = [...attributeEntries, ...ascensionEntries];
+// A hero's Skill Mastery level. Only Archer's, Ballista's and Veteran's change these figures.
+const heroMasteryEntry = { key: "mastery:level", system: "Skill Mastery", name: "Mastery level (Archer, Ballista, Veteran)",
+  category: "exp", stat: "skillMasteryLevel", per: 1, mode: "linear", max: 10, rankReq: 0, scope: "personal" };
+
+export const HERO_UPGRADES = [...attributeEntries, ...ascensionEntries, heroMasteryEntry];
 
 const triangle = (level) => (level * (level + 1)) / 2;
 
@@ -157,7 +222,7 @@ export function maxAll(upgrades, levels) {
   const next = { ...levels };
   // Level raisers first, so the upgrades they raise reach the new top.
   for (const upgrade of upgrades.filter((entry) => entry.boost === "levels")) next[upgrade.key] = upgrade.max;
-  for (const upgrade of upgrades.filter((entry) => entry.boost !== "levels")) next[upgrade.key] = maxLevelOf(upgrade, next);
+  for (const upgrade of upgrades.filter((entry) => entry.boost !== "levels" && !entry.noMax)) next[upgrade.key] = maxLevelOf(upgrade, next);
   return next;
 }
 

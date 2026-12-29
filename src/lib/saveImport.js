@@ -209,20 +209,79 @@ Object.assign(UPGRADE_FIELDS, {
   "spell:expLevel": "spellKillExp",
   "spell:accelerateLevel": "spellHeroSkillCd",
   "spell:challenge": "chalSpellLevels",
+  "synergy:mastery12": "masterySynergy12Bonus",
+  "mastery:prestige": "prestigeMasteryPower",
+  "wave:killExp": "wavePerkKillExp",
+  "wave:spellCd": "wavePerkSpellCd",
+  "wave:rune": "runeWavePerkEffect",
+  "wave:runeMaster": "runeMasterWavePerkEffect2",
+  "wave:tournament": "tournWavePerkEffect",
+  "wave:ticket": "ticketWavePerkEffect",
+  "wave:mastery": "masteryWavePerksBonus",
+  "mastery:ultimus": "ultimusMasterySkillPower",
+  "mastery:rune": "runeMasterMasterySkillPower",
+  "synergy:mastery34": "masterySynergy34Bonus",
 });
 
-// Map number (0-based) -> the perk that adds Instant Spell Chance there (Snow Fort and Sunny Farm).
-const SPELL_PERKS = {
-  1: { equipped: "map2Perks_equipped", perk: 11, level: "map2Perks_instantSpellChance", base: 1 },
-  5: { equipped: "map6Perks_equipped", perk: 47, level: "map6Perks_instantSpellChance", base: 2 },
+// Map perks that change these figures: the calculator entry, the perk's number, its level in the save and
+// its value at level 0 and per level. Map numbers are 0-based.
+const MAP_PERKS = {
+  0: [
+    { key: "synergy:map12", perk: 1, level: "map1Perks_synergy12", base: 25, per: 5 },
+    { key: "synergy:map34", perk: 2, level: "map1Perks_synergy34", base: 20, per: 5 },
+    { key: "map:skillPower", perk: 4, level: "map1Perks_skillPowerPct", base: 3, per: 1 },
+    { key: "mastery:map", perk: 7, level: "map1Perks_masterySkillPower", base: 3, per: 1 },
+  ],
+  1: [
+    { key: "synergy:map56", perk: 9, level: "map2Perks_synergy56", base: 15, per: 3 },
+    { key: "synergy:map78", perk: 10, level: "map2Perks_synergy78", base: 10, per: 2 },
+    { key: "mastery:map", perk: 15, level: "map2Perks_masterySkillPower", base: 10, per: 2 },
+    { key: "map:wavePerkEffect", perk: 13, level: "map2Perks_wavePerkEffect", base: 3, per: 1 },
+    { key: "spell:mapInstant", perk: 11, level: "map2Perks_instantSpellChance", base: 1, per: 1 },
+  ],
+  2: [
+    { key: "map:rankExp", perk: 17, level: "map3Perks_rankExpPct", base: 25, per: 1 },
+    { key: "map:superExpChance", perk: 19, level: "map3Perks_superExpChance", base: 5, per: 1 },
+    { key: "map:superExpAmount", perk: 20, level: "map3Perks_superExpAmount", base: 25, per: 5 },
+    { key: "map:milestoneBonus", perk: 23, level: "map3Perks_milestoneBonus", base: 5, per: 1 },
+  ],
+  5: [{ key: "map:spellCooldown", perk: 43, level: "map6Perks_spellCooldown", base: 15, per: 1 },
+    { key: "spell:mapInstant", perk: 47, level: "map6Perks_instantSpellChance", base: 2, per: 1 }],
 };
-// The percent the perk gives: (base + level), raised by the map perk upgrades and two challenges.
-function mapInstant(save, map) {
-  const perk = SPELL_PERKS[map];
-  if (!perk || !save[perk.equipped]?.includes(perk.perk)) return 0;
+const MAP_PERK_KEYS = [...new Set([...Object.values(MAP_PERKS).flat().map((entry) => entry.key),
+  "map:ultraExpChance", "map:ultraExpAmount", "map:expPenalty"])];
+// Rank EXP some maps take away, in percent.
+const MAP_EXP_PENALTY = { 3: 35, 4: 50 };
+const ASTRAL = 6;
+// Astral Battleground changes daily; only Exp Day is worked out, as percents before the map's own bonus.
+const ASTRAL_EXP_DAY = { "map:rankExp": 25, "map:superExpChance": 5, "map:superExpAmount": 25, "map:ultraExpChance": 2, "map:ultraExpAmount": 10 };
+
+// Every map perk entry for a map, zero where it doesn't apply. The perk upgrades and two challenges raise them.
+// all: every perk of the map that changes EXP, equipped or not (no map has more of those than perk slots).
+function mapPerks(save, map, all = false) {
   const bonus = (1 + 0.02 * (save.ultimusMapPerks ?? 0)) * (1 + 0.02 * (save.runeMapPerks ?? 0)) * (1 + 0.05 * (save.masteryMapPerks ?? 0))
     * (save.chalWave35kAllMaps ? 1.1 : 1) * (save.chal_lbIcons_unlockAll ? 1.1 : 1);
-  return Math.round((perk.base + (save[perk.level] ?? 0)) * bonus);
+  const values = Object.fromEntries(MAP_PERK_KEYS.map((key) => [key, 0]));
+  for (const entry of MAP_PERKS[map] ?? []) {
+    const level = save[entry.level] ?? 0;
+    // A level below zero means the perk isn't unlocked.
+    if (level >= 0 && (all || save[`map${map + 1}Perks_equipped`]?.includes(entry.perk))) values[entry.key] = Math.round((entry.base + entry.per * level) * bonus);
+  }
+  values["map:expPenalty"] = MAP_EXP_PENALTY[map] ?? 0;
+  if (map === ASTRAL) {
+    const astral = (save.bgChal_astralMap_wave50k ? 1.15 : 1) * (1 + 0.02 * (save.runeMasterAstralMapPerks ?? 0))
+      * bonus * (1 + 0.1 * (save.map7Perks_expGroup3 ?? 0));
+    for (const [key, base] of Object.entries(ASTRAL_EXP_DAY)) values[key] = Math.round(base * astral);
+  }
+  return values;
+}
+
+// The placement perk on each of a map's ten spots.
+function mapSpots(save, map) {
+  return Array.from({ length: 10 }, (_, spot) => {
+    const perk = PERKS[save[`map${map + 1}Slots_equipped`]?.[spot]];
+    return { perk: perk?.[0] ?? "", perkLevel: perk ? save[`map${map + 1}Slots_${perk[1]}`] : undefined };
+  });
 }
 
 const ATTRIBUTE_FIELDS = {
@@ -297,7 +356,9 @@ function heroRecord(data) {
   const ascension = Object.fromEntries(Object.entries(ASCENSION_FIELDS)
     .map(([field, key]) => [`ascension:${key}`, data[field] ?? 0])
     .filter(([, level]) => level > 0));
-  return { rank: data.rank, style: STYLE_NAMES[data.combatStyle] ?? "balanced", attributes, ascension };
+  if (data.skillMasteryLevel > 0) ascension["mastery:level"] = data.skillMasteryLevel;
+  const presetNames = [1, 2, 3].map((preset) => data[`presetName_p${preset}`] || `Preset ${preset}`);
+  return { rank: data.rank, style: STYLE_NAMES[data.combatStyle] ?? "balanced", attributes, ascension, presetNames };
 }
 
 // entries: placed heroes; map: 0-based map number, which picks the placement perks.
@@ -317,15 +378,20 @@ export function profileFromSave(save) {
   const upgrades = Object.fromEntries(Object.entries(UPGRADE_FIELDS)
     .map(([key, field]) => [key, Math.floor(Number(save[field]) || 0)])
     .filter(([, level]) => level > 0));
-  const lineups = [{ id: "current", map: save.onMapNum ?? 0, name: "Heroes on the map now", current: true, mapInstant: mapInstant(save, save.onMapNum ?? 0),
+  if (save.fontColorChallengeCompleted?.[19]) upgrades["synergy:colorChallenge"] = 1;
+  if (save.fontStyleChallengeCompleted?.[2]) upgrades["synergy:styleChallenge"] = 1;
+  if (save.bgChal_allMastery_10) upgrades["mastery:challenge"] = 1;
+  upgrades["mastery:wave"] = Math.floor(Number(plain(save.onWaveNum)) || 0);
+  const lineups = [{ id: "current", map: save.onMapNum ?? 0, name: "Heroes on the map now", current: true, mapPerks: mapPerks(save, save.onMapNum ?? 0),
     slots: lineupSlots(save, parseAll(save.listHeroDataActive), save.onMapNum ?? 0) }];
   mapsData.maps.forEach((_, map) => {
     for (let number = 1; number <= 9; number += 1) {
       const slots = lineupSlots(save, parseAll(save[`map${map}Preset${number}HeroData`]), map);
-      if (slots.length) lineups.push({ id: `${map}-${number}`, map, name: save[`map${map}PresetNames`]?.[number - 1] || `Preset ${number}`, mapInstant: mapInstant(save, map), slots });
+      if (slots.length) lineups.push({ id: `${map}-${number}`, map, name: save[`map${map}PresetNames`]?.[number - 1] || `Preset ${number}`, mapPerks: mapPerks(save, map), slots });
     }
   });
-  return { heroes, upgrades, lineups };
+  const maps = mapsData.maps.map((_, map) => ({ spots: mapSpots(save, map), mapPerks: mapPerks(save, map), expPerks: mapPerks(save, map, true) }));
+  return { heroes, upgrades, lineups, maps };
 }
 
 export async function readSave(file) {
@@ -340,7 +406,28 @@ export function loadLineup(profile, lineup, level, heroesById) {
     // Copies share one set of attributes; the first copy's preset decides it.
     heroLevels[slot.heroId] ??= { ...record?.attributes[slot.preset], ...record?.ascension };
     const reached = heroesById[slot.heroId].milestones.filter((milestone) => milestone.requirement <= (level || slot.level)).length;
-    return { heroId: slot.heroId, rank: String(record?.rank ?? 0), milestones: reached, style: slot.style, perk: slot.perk, perkLevel: slot.perkLevel };
+    return { heroId: slot.heroId, rank: String(record?.rank ?? 0), milestones: reached, style: slot.style, perk: slot.perk, perkLevel: slot.perkLevel, preset: slot.preset };
   });
   return { slots, heroLevels };
+}
+
+// Every hero's own levels as the save has them in use now, so heroes outside a lineup are filled in too.
+export function allHeroLevels(profile) {
+  return Object.fromEntries(Object.entries(profile.heroes).map(([heroId, record]) => [heroId, { ...record.attributes[0], ...record.ascension }]));
+}
+
+// Brings a saved layout's ranks, attributes and ascension up to date. Its heroes, milestones, styles and
+// perks are left as they were saved. Layouts from before presets were recorded keep their attributes.
+export function refreshLayout(profile, layout) {
+  const heroLevels = {};
+  for (const slot of layout.slots) {
+    const record = profile.heroes[slot.heroId];
+    if (!record || heroLevels[slot.heroId]) continue;
+    const saved = Object.entries(layout.heroLevels?.[slot.heroId] ?? {}).filter(([key]) => key.startsWith("attribute:"));
+    const attributes = slot.preset === undefined && saved.length ? Object.fromEntries(saved) : record.attributes[slot.preset ?? 0];
+    heroLevels[slot.heroId] = { ...attributes, ...record.ascension };
+  }
+  const slots = layout.slots.map((slot) => (profile.heroes[slot.heroId] ? { ...slot, rank: String(profile.heroes[slot.heroId].rank) } : slot));
+  const lineup = profile.lineups.find((entry) => entry.id === layout.source);
+  return { ...layout, slots, heroLevels: { ...layout.heroLevels, ...heroLevels }, mapPerks: lineup?.mapPerks ?? layout.mapPerks };
 }

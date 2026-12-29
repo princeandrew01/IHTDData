@@ -2,7 +2,8 @@ import { useState } from "react";
 import heroesData from "../data/heroes.json";
 import mapsData from "../data/maps.json";
 import { COMBAT_STYLES, MAX_COPIES, MAX_HEROES, PLACEMENT_PERKS, SKILL_HEROES, perkId, simulateLineup } from "../lib/lineupSim";
-import { loadLineup, readSave } from "../lib/saveImport";
+import { SaveInstructions } from "./saveInstructions";
+import { allHeroLevels, loadLineup, readSave, refreshLayout } from "../lib/saveImport";
 import { HERO_UPGRADES, UPGRADES, UPGRADE_CATEGORIES, maxAll, maxLevelOf } from "../lib/lineupUpgrades";
 
 const STORAGE_KEY = "lineupSimulator";
@@ -27,9 +28,21 @@ const STAT_GROUPS = [
     ["skillPower", "Skill Power", "number"],
   ] },
   { key: "gold", label: "Gold", color: "#ffd700", total: "Gold per kill (multiplier)", boss: "boss gold per kill", skills: skillRows("Hunter", "Rogue"), rows: [["bonus", "Kill Gold", "bonus"], ["bossBonus", "Boss Gold", "bonus"], ...tierRows(tierNames("Gold", "Amount"))] },
-  { key: "exp", label: "EXP", color: "#19afff", total: "EXP per boss kill", amounts: true, bossOnly: true, skills: skillRows("Archer", "Ballista"), rows: [["spellChance", "Trainee reset chance", "chance"], ["spellUptime", "Trainee uptime", "chance"], ["spellBoost", "Trainee average boost", "multiplier"], ["flat", "Base EXP", "number"], ["bonus", "EXP", "bonus"], ["bossBonus", "Boss EXP", "bonus"], ...tierRows(tierNames("EXP", "Amount"))] },
+  { key: "exp", label: "EXP", color: "#19afff", total: "EXP per boss kill", amounts: true, bossOnly: true, skills: skillRows("Archer", "Ballista"), rows: [["shareChance", "Veteran EXP share to heroes in range", "chance"], ["spellChance", "Trainee reset chance", "chance"], ["spellUptime", "Trainee uptime", "chance"], ["spellBoost", "Trainee average boost", "multiplier"], ["flat", "Base EXP", "number"], ["bonus", "EXP", "bonus"], ["bossBonus", "Boss EXP", "bonus"], ...tierRows(tierNames("EXP", "Amount"))] },
   { key: "energy", label: "Energy", color: "#00ff00", total: "Energy income", amounts: true, skills: [["tag", "Arbalest tag", "gain"], ["aura", "Captain aura", "gain"], ["perKill", "Energy per tagged kill", "gain"]], rows: [["flat", "Base Energy", "number"], ["bonus", "Energy Income", "bonus"], ...tierRows(tierNames("Energy", "Amount"))] },
 ];
+
+// A saved layout puts the attacker first and the rest by name, so each one remembers who attacks. The
+// lineup being edited is only reordered when it is saved, so cards don't jump around while editing.
+const byName = (a, b) => (heroesById[a.heroId]?.name ?? "").localeCompare(heroesById[b.heroId]?.name ?? "");
+const withAttacker = (slots, index) => (slots[index] ? [slots[index], ...slots.filter((_, i) => i !== index).sort(byName)] : slots);
+// By name, with the given hero moved to the front if it is there.
+// Copies of one hero can stand on different spots, so the attacker is matched on spot perk and style too.
+const sortedFor = (slots, attacker) => {
+  const sorted = [...slots].sort(byName);
+  const exact = sorted.findIndex((slot) => slot.heroId === attacker?.heroId && slot.perk === attacker.perk && slot.style === attacker.style);
+  return withAttacker(sorted, Math.max(0, exact >= 0 ? exact : sorted.findIndex((slot) => slot.heroId === attacker?.heroId)));
+};
 
 function loadSaved() {
   try {
@@ -54,11 +67,28 @@ function loadProfile() {
   }
 }
 
+// The simulator returns multipliers and amounts as base-10 logs, so they never overflow.
+export const logFormatter = (fmt) => (logValue) => {
+  if (logValue >= 15) return `${(10 ** (logValue - Math.floor(logValue))).toFixed(2)}e${Math.floor(logValue)}`;
+  const number = 10 ** logValue;
+  if (number < 1000) return number.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return number < 1e6 ? Math.round(number).toLocaleString() : fmt(Math.round(number));
+};
+
+// Puts a lineup found by the Lineup EXP Finder into the simulator, ready for when it is opened.
+export function sendToSimulator(found) {
+  const state = loadSaved();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    ...state, slots: sortedFor(found.slots, found.slots[found.attackerIndex]), attacker: 0,
+    heroLevels: { ...state.heroLevels, ...found.heroLevels }, upgrades: { ...found.upgrades, ...found.mapPerks },
+  }));
+}
+
 // The highest hero level on the map when the save was made.
 const savedLevel = (profile) => Math.max(0, ...(profile?.lineups[0]?.slots ?? []).map((slot) => slot.level));
 
-function newSlot(heroId, record) {
-  const milestones = heroesById[heroId].milestones.filter((milestone) => milestone.requirement <= DEFAULT_MILESTONE_LEVEL).length;
+function newSlot(heroId, record, level = DEFAULT_MILESTONE_LEVEL) {
+  const milestones = heroesById[heroId].milestones.filter((milestone) => milestone.requirement <= level).length;
   return { heroId, rank: String(record?.rank ?? DEFAULT_RANK), milestones, style: record?.style ?? DEFAULT_STYLE, perk: "" };
 }
 
@@ -142,7 +172,7 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
     if (!lineup) return;
     const next = loadLineup(source, lineup, lineup.current ? 0 : level, heroesById);
     setLoaded(id);
-    save({ slots: next.slots, heroLevels: { ...heroLevels, ...next.heroLevels }, upgrades: { ...source.upgrades, "spell:mapInstant": lineup.mapInstant ?? 0 }, attacker: 0 });
+    save({ slots: sortedFor(next.slots, slots[attacker]), attacker: 0, heroLevels: { ...heroLevels, ...allHeroLevels(source), ...next.heroLevels }, layouts: layouts.map((layout) => refreshLayout(source, layout)), upgrades: { ...source.upgrades, ...lineup.mapPerks } });
   };
   const importFile = async (event) => {
     const file = event.target.files?.[0];
@@ -167,10 +197,10 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
 
   const addSlot = (slot) => { if (slots.length < MAX_HEROES) save({ slots: [...slots, slot] }); };
 
-  const attackerId = slots[attacker]?.heroId;
-  // A saved layout uses the same hero as the current attacker if it has one.
-  const simulate = (lineup, own = heroLevels) => simulateLineup(toLineup(lineup), heroesById, upgrades, Math.max(0, lineup.findIndex((slot) => slot.heroId === attackerId)), own);
-  const result = simulateLineup(toLineup(slots), heroesById, upgrades, attacker, heroLevels);
+  // Saved layouts have their attacker first.
+  const simulate = (lineup, own = heroLevels, index = 0, mapPerks) => simulateLineup(toLineup(lineup), heroesById,
+    { ...upgrades, ...mapPerks }, index, own);
+  const result = simulate(slots, heroLevels, attacker);
 
   // Max all also fills in every hero in the lineup, as far as each one's rank allows.
   const maxEverything = () => {
@@ -180,27 +210,29 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
     }
     save({ upgrades: maxAll(UPGRADES, upgrades), heroLevels: nextHeroes });
   };
-  const compared = layouts.map((layout) => ({ ...layout, result: simulate(layout.slots, layout.heroLevels) }));
+  const compared = layouts.map((layout) => ({ ...layout, result: simulate(layout.slots, layout.heroLevels, 0, layout.mapPerks) }));
   const columns = [{ name: "Current", result }, ...compared].filter((column) => column.result);
 
   // The levels of the heroes now in the lineup, kept with a saved layout.
+  // What a layout remembers besides its heroes: their levels, the map perks and which save preset it came from.
+  const mapKeys = Object.keys(profile?.maps?.[0]?.mapPerks ?? {});
+  const layoutExtras = () => ({ heroLevels: currentLevels(), mapPerks: Object.fromEntries(mapKeys.map((key) => [key, upgrades[key] ?? 0])), source: loaded || undefined });
   const currentLevels = () => Object.fromEntries(slots.map((slot) => [slot.heroId, heroLevels[slot.heroId] ?? {}]));
   const saveLayout = () => {
     let number = 1;
     while (layouts.some((layout) => layout.name === `Layout ${number}`)) number += 1;
     const loadedName = profile?.lineups.find((entry) => entry.id === loaded)?.name;
     const name = loadedName && !layouts.some((layout) => layout.name === loadedName) ? loadedName : `Layout ${number}`;
-    save({ layouts: [...layouts, { name, slots, heroLevels: currentLevels() }] });
+    const ordered = withAttacker(slots, attacker);
+    save({ slots: ordered, attacker: 0, layouts: [...layouts, { name, slots: ordered, ...layoutExtras() }] });
   };
   const updateLayout = (index, patch) => save({ layouts: layouts.map((layout, i) => (i === index ? { ...layout, ...patch } : layout)) });
-
-  // The simulator returns multipliers and amounts as base-10 logs, so they never overflow.
-  const value = (logValue) => {
-    if (logValue >= 15) return `${(10 ** (logValue - Math.floor(logValue))).toFixed(2)}e${Math.floor(logValue)}`;
-    const number = 10 ** logValue;
-    if (number < 1000) return number.toLocaleString(undefined, { maximumFractionDigits: 2 });
-    return number < 1e6 ? Math.round(number).toLocaleString() : fmt(Math.round(number));
+  const overwriteLayout = (index) => {
+    const ordered = withAttacker(slots, attacker);
+    save({ slots: ordered, attacker: 0, layouts: layouts.map((layout, i) => (i === index ? { ...layout, slots: ordered, ...layoutExtras() } : layout)) });
   };
+
+  const value = logFormatter(fmt);
   const times = (logValue) => `×${value(logValue)}`;
   const amount = (logValue) => value(logValue);
   const plain = (number) => (number < 1e6 ? number.toLocaleString(undefined, { maximumFractionDigits: 1 }) : value(Math.log10(number)));
@@ -230,6 +262,7 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
         <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Compare what your heroes' milestones, synergies, combat styles and placement perks give you. Up to {MAX_HEROES} heroes, {MAX_COPIES} copies of each.</div>
       </div>
 
+      <SaveInstructions colors={colors} panel={panel} open={!profile} />
       <div style={{ ...panel, padding: 10, marginBottom: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <label style={{ ...button, display: "inline-block" }}>
           {profile ? "Re-import save" : "Import my save"}
@@ -262,14 +295,14 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
           aria-label="Add a hero"
           value=""
           disabled={slots.length >= MAX_HEROES}
-          onChange={(event) => addSlot(newSlot(event.target.value, profile?.heroes[event.target.value]))}
+          onChange={(event) => addSlot(newSlot(event.target.value, profile?.heroes[event.target.value], (profile && Number(presetLevel)) || undefined))}
           style={{ ...input, minWidth: 200 }}
         >
           <option value="">{slots.length >= MAX_HEROES ? "Lineup full" : "+ Add hero…"}</option>
           {heroes.map((hero) => <option key={hero.id} value={hero.id} disabled={copies(hero.id) >= MAX_COPIES}>{hero.name}</option>)}
         </select>
         <button type="button" style={button} disabled={!slots.length || layouts.length >= MAX_LAYOUTS} onClick={saveLayout}>Save layout ({layouts.length}/{MAX_LAYOUTS})</button>
-        <button type="button" style={{ ...button, marginLeft: "auto" }} disabled={!slots.length} onClick={() => save({ slots: [] })}>Clear heroes</button>
+        <button type="button" style={{ ...button, marginLeft: "auto" }} disabled={!slots.length} onClick={() => save({ slots: [], attacker: 0 })}>Clear heroes</button>
       </div>
 
       {layouts.length ? (
@@ -277,9 +310,10 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
           {layouts.map((layout, index) => (
             <div key={index} style={{ ...panel, padding: "8px 10px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <input type="text" aria-label={`Name of layout ${index + 1}`} value={layout.name} maxLength={30} onChange={(event) => updateLayout(index, { name: event.target.value })} style={{ ...input, width: 160 }} />
-              <span style={{ flex: 1, minWidth: 140, fontSize: 12, color: colors.muted }}>{layout.slots.map((slot) => heroesById[slot.heroId]?.name).filter(Boolean).join(", ")}</span>
-              <button type="button" style={button} onClick={() => save({ slots: layout.slots, heroLevels: { ...heroLevels, ...layout.heroLevels } })}>Load</button>
-              <button type="button" style={button} title="Replace this layout with the current heroes" disabled={!slots.length} onClick={() => updateLayout(index, { slots, heroLevels: currentLevels() })}>Overwrite</button>
+              <span style={{ flex: 1, minWidth: 140, fontSize: 12, color: colors.muted }}>{layout.slots.map((slot, i) => `${heroesById[slot.heroId]?.name}${i === 0 ? " (attacker)" : ""}`).join(", ")}</span>
+              <button type="button" style={button} onClick={() => save({ slots: layout.slots, attacker: 0, heroLevels: { ...heroLevels, ...layout.heroLevels },
+                ...(layout.mapPerks ? { upgrades: { ...upgrades, ...layout.mapPerks } } : {}) })}>Load</button>
+              <button type="button" style={button} title="Replace this layout with the current heroes" disabled={!slots.length} onClick={() => overwriteLayout(index)}>Overwrite</button>
               <button type="button" style={button} aria-label={`Delete ${layout.name}`} onClick={() => save({ layouts: layouts.filter((_, i) => i !== index) })}>✕</button>
             </div>
           ))}
@@ -296,23 +330,24 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
           const skill = SKILL_HEROES[slot.heroId];
           const skillGroup = skill ? STAT_GROUPS.find((group) => group.key === skill.group) : null;
           return (
-            <div key={index} style={{ ...panel, padding: 10, display: "grid", gap: 8, ...(skill ? { border: `2px solid ${skillGroup.color}`, background: `${skillGroup.color}14` } : {}) }}>
+            <div key={`${slot.heroId}-${slots.slice(0, index).filter((entry) => entry.heroId === slot.heroId).length}`} style={{ ...panel, padding: 10, display: "grid", gap: 8, ...(skill ? { border: `2px solid ${skillGroup.color}`, background: `${skillGroup.color}14` } : {}) }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <img src={getIconUrl(hero.heroIcon)} alt="" style={{ width: 34, height: 34, objectFit: "contain" }} />
                 <strong style={{ flex: 1, minWidth: 90, fontSize: 14 }}>
                   {hero.name}
+                  {index === attacker ? <span style={{ marginLeft: 8, fontSize: 11, color: colors.accent, textTransform: "uppercase", letterSpacing: "0.06em" }}>Attacker</span> : null}
                   {skill ? <span style={{ marginLeft: 8, fontSize: 11, color: skillGroup.color, textTransform: "uppercase", letterSpacing: "0.06em" }}>{skillGroup.label} {skill.kind}</span> : null}
                 </strong>
                 {result ? <span style={{ fontSize: 12, color: colors.muted }}>SP {result.skillPowers[index]}</span> : null}
                 <label style={{ fontSize: 12, color: colors.muted }}>Rank{" "}
-                  <input type="number" min={1} value={slot.rank} onChange={(event) => updateSlot(index, { rank: event.target.value })} style={{ ...input, width: 76 }} />
+                  <input type="number" min={0} value={slot.rank} onChange={(event) => updateSlot(index, { rank: event.target.value })} style={{ ...input, width: 76 }} />
                 </label>
                 <select aria-label={`${hero.name} milestone`} value={slot.milestones} onChange={(event) => updateSlot(index, { milestones: Number(event.target.value) })} style={input}>
                   <option value={0}>No milestone</option>
                   {hero.milestones.map((milestone, i) => <option key={milestone.milestone} value={i + 1}>Lv {milestone.requirement.toLocaleString()}</option>)}
                 </select>
                 <button type="button" title="Add another copy" aria-label={`Copy ${hero.name}`} style={button} disabled={slots.length >= MAX_HEROES || copies(hero.id) >= MAX_COPIES} onClick={() => addSlot({ ...slot })}>Copy</button>
-                <button type="button" title="Remove" aria-label={`Remove ${hero.name}`} style={button} onClick={() => save({ slots: slots.filter((_, i) => i !== index) })}>✕</button>
+                <button type="button" title="Remove" aria-label={`Remove ${hero.name}`} style={button} onClick={() => save({ slots: slots.filter((_, i) => i !== index), attacker: index === attacker ? 0 : attacker - (index < attacker ? 1 : 0) })}>✕</button>
               </div>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                 <select aria-label={`${hero.name} combat style`} value={slot.style ?? "balanced"} onChange={(event) => updateSlot(index, { style: event.target.value })} style={{ ...input, flex: 1, minWidth: 140 }}>
@@ -330,7 +365,7 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
                 ) : null}
               </div>
               {style && rank < style.rankReq ? <div style={{ fontSize: 11, color: "#ff7070" }}>{style.name} needs rank {style.rankReq.toLocaleString()}, so it is not applied.</div> : null}
-              <UpgradePanel title="Attributes & ascension" color={colors.accent} upgrades={HERO_UPGRADES} rank={rank}
+              <UpgradePanel title="Attributes, ascension & mastery" color={colors.accent} upgrades={HERO_UPGRADES} rank={rank}
                 levels={heroLevels[slot.heroId] ?? {}} onChange={(next) => save({ heroLevels: { ...heroLevels, [slot.heroId]: next } })}
                 note={copies(slot.heroId) > 1 ? "Shared by every copy of this hero." : null} colors={colors} input={input} button={button} />
             </div>

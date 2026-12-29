@@ -65,6 +65,7 @@ const PlayerBackgroundsView = lazy(() => loadMiscViews().then((module) => ({ def
 const FontsView = lazy(() => loadMiscViews().then((module) => ({ default: module.FontsView })));
 const WavePerksView = lazy(() => loadMiscViews().then((module) => ({ default: module.WavePerksView })));
 const WeeklyEventsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyEventsView })));
+const LineupFinderView = lazy(() => import("./views/lineupFinderViews.jsx").then((module) => ({ default: module.LineupFinderView })));
 const LineupSimulatorView = lazy(() => import("./views/lineupSimViews.jsx").then((module) => ({ default: module.LineupSimulatorView })));
 const DailyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.DailyMissionsView })));
 const WeeklyMissionsView = lazy(() => loadMiscViews().then((module) => ({ default: module.WeeklyMissionsView })));
@@ -245,7 +246,10 @@ const NAV_GROUPS = [
   },
   {
     label: "Experimental",
-    items: [{ key: "lineupSim", label: "Lineup Simulator", menuIcon: "_synergy.png" }],
+    items: [
+      { key: "lineupSim", label: "Lineup Simulator", menuIcon: "_synergy.png" },
+      { key: "lineupFinder", label: "Lineup EXP Finder", menuIcon: "_synergy.png" },
+    ],
   },
   {
     label: "Admin",
@@ -254,8 +258,12 @@ const NAV_GROUPS = [
 ];
 
 // Groups and routes only shown when running on localhost.
-const LOCAL_ONLY_GROUPS = ["Admin", "Experimental"];
-const ADMIN_ROUTE_KEYS = new Set(["coordFinder", "lineupSim"]);
+const LOCAL_ONLY_GROUPS = ["Admin"];
+const ADMIN_ROUTE_KEYS = new Set(["coordFinder"]);
+// Shown on localhost, or anywhere the address has ?experimental=1 (before any #page).
+const EXPERIMENTAL_GROUP = "Experimental";
+const EXPERIMENTAL_ROUTE_KEYS = new Set(["lineupSim", "lineupFinder"]);
+const experimentalRequested = () => new URLSearchParams(window.location.search).get("experimental") === "1";
 
 // Sections temporarily taken off the site until they work again. Empty this list to restore them.
 const HIDDEN_NAV_GROUPS = ["Loadout", "Simulator", "Admin"];
@@ -6312,6 +6320,7 @@ export default function App() {
   const lazyFallback = <div style={{ color: colors.muted, padding: "24px 0" }}>Loading view...</div>;
   const editableMaps = useMemo(() => mergeMapsWithSpots(mapsData.maps, mapSpotsById), [mapSpotsById]);
   const isLocalAdmin = useMemo(() => isLocalhostAdminHost(), []);
+  const showExperimental = useMemo(() => isLocalAdmin || experimentalRequested(), [isLocalAdmin]);
   const activeLoadoutScope = useMemo(
     () => (void workingLoadoutRevision, buildActiveLoadoutScope(activeKey, localStorage)),
     [activeKey, workingLoadoutRevision]
@@ -6325,8 +6334,9 @@ export default function App() {
     [currentSavedLoadoutId, savedLoadouts]
   );
   const visibleNavGroups = useMemo(
-    () => NAV_GROUPS.filter((group) => !HIDDEN_NAV_GROUPS.includes(group.label) && (!LOCAL_ONLY_GROUPS.includes(group.label) || isLocalAdmin)),
-    [isLocalAdmin]
+    () => NAV_GROUPS.filter((group) => !HIDDEN_NAV_GROUPS.includes(group.label) && (!LOCAL_ONLY_GROUPS.includes(group.label) || isLocalAdmin)
+      && (group.label !== EXPERIMENTAL_GROUP || showExperimental)),
+    [isLocalAdmin, showExperimental]
   );
   const workingLoadoutComparable = useMemo(
     () => (void workingLoadoutRevision, buildComparableLoadoutScopePayload(localStorage, activeLoadoutScope.scopeId, activeLoadoutScope.scopeContext)),
@@ -6412,11 +6422,12 @@ export default function App() {
   }, [saveButtonMessage]);
 
   useEffect(() => {
-    if (HIDDEN_ROUTE_KEYS.has(activeKey) || (ADMIN_ROUTE_KEYS.has(activeKey) && !isLocalAdmin)) {
+    if (HIDDEN_ROUTE_KEYS.has(activeKey) || (ADMIN_ROUTE_KEYS.has(activeKey) && !isLocalAdmin)
+      || (EXPERIMENTAL_ROUTE_KEYS.has(activeKey) && !showExperimental)) {
       setActiveKey("home");
       localStorage.setItem("activeKey", "home");
     }
-  }, [activeKey, isLocalAdmin]);
+  }, [activeKey, isLocalAdmin, showExperimental]);
 
   useEffect(() => {
     function handleRuntimeChanged() {
@@ -6731,7 +6742,13 @@ export default function App() {
             </Suspense>
           )}
           {activeKey === "rankRequired" && <RankRequiredView />}
-          {activeKey === "lineupSim" && isLocalAdmin && (
+          {activeKey === "lineupFinder" && showExperimental && (
+            <Suspense fallback={lazyFallback}>
+              <LineupFinderView colors={colors} fmt={fmt} isMobile={isMobile}
+                onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />
+            </Suspense>
+          )}
+          {activeKey === "lineupSim" && showExperimental && (
             <Suspense fallback={lazyFallback}>
               <LineupSimulatorView colors={colors} getIconUrl={getIconUrl} fmt={fmt} isMobile={isMobile} />
             </Suspense>
@@ -6753,7 +6770,7 @@ export default function App() {
                 getIconUrl={getIconUrl}
                 isMobile={isMobile}
                 isAdmin={isLocalAdmin}
-                hiddenGroups={HIDDEN_NAV_GROUPS}
+                hiddenGroups={showExperimental ? HIDDEN_NAV_GROUPS : [...HIDDEN_NAV_GROUPS, EXPERIMENTAL_GROUP]}
                 onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }}
               />
             </Suspense>

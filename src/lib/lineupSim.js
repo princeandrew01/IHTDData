@@ -3,10 +3,13 @@
 // - a synergy needs all of its partners on the map and every member (the hero too) at the required rank;
 // - damage, gold, attack speed and "amount" bonuses multiply; chances, flat EXP and energy add;
 // - bonus tiers are nested: ultra only rolls if super hit, divine only if ultra hit;
-// - a crit level with over 100% chance turns each extra percent into +5% damage for that level;
+// - a crit level with over 100% chance turns each extra percent into +5% of that level's amount (damage,
+//   gold, EXP and energy alike);
 // - Milestone / Synergy Bonus (combat styles, placement perks) scale the values of the hero that
 //   has them, and each value is then rounded to a whole number. "All heroes" styles scale everyone.
 // - a tag or aura from a skill scales with that hero's skill power; copies don't stack, the best one counts.
+// - Skill Mastery: Archer's adds to the tag by current wave; Ballista's and Veteran's build up per kill and are
+//   taken as fully built up. Veteran's skill adds Super EXP chance and lets other heroes in range gain EXP.
 // - maxed upgrades go past what a normal number can hold, so every multiplier and amount here is kept
 //   as its base-10 logarithm ("log"). Chances, flat EXP / energy and skill power are plain numbers.
 // Partners are assumed to be in range of each other, and tags and auras to be on the killed enemy.
@@ -219,11 +222,14 @@ const BOSS_BASE = 10;
 
 const SOURCES = ["milestones", "synergies", "style", "upgrades"];
 
+// Which synergy boost a synergy level (1-16) falls under.
+const synergyTier = (level) => (level <= 4 ? "synergyTier12" : level <= 8 ? "synergyTier34" : level <= 12 ? "synergyTier56" : level <= 14 ? "synergyTier78" : null);
+
 const roundHalfUp = (value) => Math.sign(value) * Math.round(Math.abs(value));
 
 const emptySources = () => ({ milestones: {}, synergies: {}, style: {}, upgrades: {} });
 
-const ADDITIVE = /Chance$|^killExp$|^energyIncome$|^skillPower$|^attSpeedMax$|^synergyReduction$|^instantSpell|^spellLevel$|^spellDuration$|^accelerateLevel$/;
+const ADDITIVE = /Chance$|^skillMasteryLevel$|^killExp$|^energyIncome$|^skillPower$|^attSpeedMax$|^synergyReduction$|^instantSpell|^spellLevel$|^spellDuration$|^accelerateLevel$/;
 
 export const BONUS_GROUPS = {
   gold: [
@@ -266,8 +272,9 @@ export function activeSynergies(hero, rank, slots, heroesById, reduction = 0) {
 }
 
 // Walks the nested tiers: each one only rolls if the one before it hit. "average" is the expected multiplier.
-// overflow: extra multiplier per percent of chance above 100 (crit damage only).
-function tierRange(tiers, totalFor, overflow = 0) {
+// overflow: extra multiplier per percent of chance above 100.
+const OVERFLOW = 0.05;
+function tierRange(tiers, totalFor, overflow = OVERFLOW) {
   let reach = 1;
   let hit = 0;
   let min = 0;
@@ -276,7 +283,7 @@ function tierRange(tiers, totalFor, overflow = 0) {
   const reaches = [1];
   const steps = tiers.map((tier) => {
     const total = totalFor(tier.chance);
-    const excess = overflow ? Math.max(0, total - 100) : 0;
+    const excess = Math.max(0, total - 100);
     const multiplier = log(tier.base) + totalFor(tier.amount) + log(1 + excess * overflow);
     reach *= Math.min(1, Math.max(0, total / 100));
     hit += multiplier;
@@ -332,7 +339,8 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const account = upgradeBonuses(levels);
   const accountScale = (stat) => account.filter((bonus) => bonus.stat === stat)
     .reduce((product, bonus) => product * (1 + bonus.amount / 100), 1);
-  const isScale = (stat) => stat === "milestoneBonus" || stat === "synergyBonus";
+  const isScale = (stat) => stat === "milestoneBonus" || stat === "synergyBonus" || stat.startsWith("synergyTier") || stat === "masteryPower" || stat === "wave"
+    || stat === "wavePerkEffect" || stat === "waveKillExp" || stat === "waveSpellCd";
   for (const bonus of account) {
     if (!isScale(bonus.stat)) addBonus(team.upgrades, bonus.stat, bonus.amount);
   }
@@ -354,7 +362,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
     member.milestoneScale = teamMilestoneScale * styleScale([member.style], "milestoneBonus", false) * perkScale(member.slot, "milestone_bonus") * ownScale("milestoneBonus");
     member.synergyScale = teamSynergyScale * styleScale([member.style], "synergyBonus", false) * perkScale(member.slot, "synergy_bonus") * ownScale("synergyBonus");
     member.synergies = activeSynergies(member.hero, member.slot.rank, placed, heroesById, member.personal.upgrades.synergyReduction)
-      .map((synergy) => ({ ...synergy, value: roundHalfUp(synergy.amount * member.synergyScale) }));
+      .map((synergy) => ({ ...synergy, value: roundHalfUp(synergy.amount * member.synergyScale * accountScale(synergyTier(synergy.synergyLevel))) }));
     const milestones = member.hero.milestones.slice(0, member.slot.milestones)
       .map((milestone) => ({ ...milestone, value: roundHalfUp(milestone.amount * member.milestoneScale) }));
     for (const [source, bonuses] of [["milestones", milestones], ["synergies", member.synergies]]) {
@@ -370,19 +378,46 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
     [`${step.key}Amount`, step.multiplier - log(step.base)],
   ]));
 
+  // Wave perks: each pick adds its percent, raised by wave perk effect.
+  const waveEffect = accountScale("wavePerkEffect");
+  const waveKillExp = log(1 + 0.01 * waveEffect * (levels["wave:killExp"] ?? 0));
+  if (waveKillExp) team.upgrades.rankExp = (team.upgrades.rankExp ?? 0) + waveKillExp;
+  const waveSpellCd = 1 - 0.05 * waveEffect * (levels["wave:spellCd"] ?? 0);
+  if (waveSpellCd < 1) team.upgrades.spellCooldown = (team.upgrades.spellCooldown ?? 0) + log(Math.max(0.01, waveSpellCd));
   const spell = expSpell(teamTotal);
+  const skillPowers = members.map((member) => {
+    const total = (type) => SOURCES.reduce((sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0), 0);
+    return Math.round(total("skillPower") * 10 ** total("skillPowerPct") * perkScale(member.slot, "skill_power_pct"));
+  });
+  // Skill Mastery: each hero's own level, scaled by the account's mastery power.
+  const masteryPower = styleScale(styles, "masteryPower", true) * accountScale("masteryPower");
+  const masteryOf = (member) => (member.personal.upgrades.skillMasteryLevel ?? 0) * masteryPower;
+  const wave = levels["mastery:wave"] ?? 0;
+  // Veteran's skill: the copy with the most skill power counts.
+  let veteran = null;
+  members.forEach((member, index) => {
+    if (member.hero.id !== "veteran") return;
+    const mastery = 0.005 * masteryOf(member) * 100;
+    veteran = {
+      chance: Math.max(veteran?.chance ?? 0, 5 + Math.round(0.2 * skillPowers[index])),
+      share: Math.max(veteran?.share ?? 0, Math.min(100, 5 + Math.round(0.5 * skillPowers[index]))),
+      mastery: Math.max(veteran?.mastery ?? 0, mastery),
+    };
+  });
 
-  const heroes = members.map((member) => {
+  const heroes = members.map((member, index) => {
     const baseCrit = BASE_CRIT_CHANCE[member.hero.id] ?? 0;
     // A hero gets every "all heroes" bonus plus its own. Multipliers come back as logs.
     const totalFor = (type) => SOURCES.reduce(
       (sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0),
       type === "critChance" ? baseCrit : 0,
     );
-    const hit = tierRange(BONUS_GROUPS.damage, totalFor, 0.05);
+    const hit = tierRange(BONUS_GROUPS.damage, totalFor);
     const gold = tierRange(BONUS_GROUPS.gold, totalFor);
-    const exp = expWithSpell(spell, totalFor);
-    const skillPower = Math.round(totalFor("skillPower") * 10 ** totalFor("skillPowerPct") * perkScale(member.slot, "skill_power_pct"));
+    const expTotal = !veteran ? totalFor : (type) => totalFor(type)
+      + (type === "expSuperChance" ? veteran.chance : 0) + (type === "expSuperAmount" ? log(1 + veteran.mastery) : 0);
+    const exp = expWithSpell(spell, expTotal);
+    const skillPower = skillPowers[index];
     // A kill gives (1 + flat EXP) x EXP% before crits.
     const baseExp = log(1 + totalFor("killExp")) + totalFor("rankExp");
     const bossExp = log(BOSS_BASE) + totalFor("bossExp");
@@ -416,6 +451,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
         flat: totalFor("killExp"), bonus: totalFor("rankExp"), bossBonus: totalFor("bossExp"),
         boss: exp.average + baseExp + bossExp, bossMin: exp.min + baseExp + bossExp, bossMax: exp.max + baseExp + bossExp,
         ...tierStats(exp),
+        ...(veteran ? { shareChance: veteran.share } : {}),
         ...(spell ? { spellChance: spell.chance, spellUptime: spell.uptime * 100, spellBoost: logSum([log(1 - spell.uptime), log(spell.uptime) + spell.multiplier]) } : {}),
       },
     };
@@ -439,11 +475,18 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const bestSkillPower = (heroId) => heroes.filter((hero) => hero.heroId === heroId)
     .reduce((best, hero) => (best === null || hero.skillPower > best ? hero.skillPower : best), null);
   const critBonus = energySkillBonus(energy.steps);
+  // What each Skill Mastery adds to its hero's tag or aura.
+  const bestMastery = (heroId) => members.filter((member) => member.hero.id === heroId).reduce((best, member) => Math.max(best, masteryOf(member)), 0);
   for (const [heroId, { group, kind }] of Object.entries(SKILL_HEROES)) {
     const skillPower = bestSkillPower(heroId);
     if (skillPower === null) continue;
     if (group === "energy") result.energy[kind] = energySkillAmount(ENERGY_BASE[kind](skillPower), baseEnergy, critBonus);
-    else result[group][kind] = log((kind === "tag" ? TAG_MULTIPLIER : AURA_MULTIPLIER)(skillPower));
+    else {
+      const base = (kind === "tag" ? TAG_MULTIPLIER : AURA_MULTIPLIER)(skillPower);
+      if (heroId === "archer") result[group][kind] = log(base + 0.0002 * bestMastery(heroId) * wave);
+      else if (heroId === "ballista") result[group][kind] = log(base) + log(1 + 0.002 * bestMastery(heroId) * 100);
+      else result[group][kind] = log(base);
+    }
   }
   for (const group of ["gold", "exp"]) {
     const { tag, aura, average, min, max } = result[group];

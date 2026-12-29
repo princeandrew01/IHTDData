@@ -1,0 +1,181 @@
+// Looks for the lineup with the most expected EXP per boss kill on a map: heroes (up to three of each),
+// combat styles, attribute presets, which spot each stands on and which one attacks.
+// It tries random changes, keeping worse ones less and less often (simulated annealing), then tries every
+// single change from the best it found. Each run starts somewhere new, so more runs search more widely.
+
+import heroesData from "../data/heroes.json";
+import { COMBAT_STYLES, MAX_COPIES, simulateLineup } from "./lineupSim";
+
+const heroesById = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero]));
+const STEPS = 25000;
+const SPOT_COUNT = 10;
+
+// options: profile (from the save), upgrades (account levels), map (0-based), level (milestone level),
+// leveling: "" none, "empty" keep a spot free, or the id of a hero being levelled (no milestones).
+// fresh: the levelled hero has just ascended, so it is rank 0 with no attributes or Skill Mastery.
+export function createSearch({ profile, upgrades, map, level, leveling, fresh }, random = Math.random) {
+  const { spots, expPerks: mapPerks } = profile.maps[map];
+  const accountLevels = { ...upgrades, ...mapPerks };
+  const ids = heroesData.heroes.map((hero) => hero.id).filter((id) => profile.heroes[id]?.rank > 0 || reset(id));
+  const reset = (id) => !!fresh && id === leveling;
+  const rank = (id) => (reset(id) ? 0 : profile.heroes[id]?.rank ?? 0);
+  const milestones = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero.milestones.filter((entry) => entry.requirement <= level).length]));
+  const styles = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, COMBAT_STYLES.filter((style) => rank(hero.id) >= style.rankReq).map((style) => style.id)]));
+  // Attribute presets that differ from each other; 0 is what the hero uses now.
+  const presets = Object.fromEntries(heroesData.heroes.map((hero) => {
+    if (reset(hero.id)) return [hero.id, [0]];
+    const seen = new Set();
+    return [hero.id, [0, 1, 2, 3].filter((preset) => {
+      const key = JSON.stringify(profile.heroes[hero.id]?.attributes[preset] ?? {});
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })];
+  }));
+  const cache = {};
+  const levelsFor = (id, preset) => (cache[`${id}:${preset}`] ??= reset(id)
+    ? { ...profile.heroes[id]?.ascension, "mastery:level": 0 }
+    : { ...profile.heroes[id]?.attributes[preset], ...profile.heroes[id]?.ascension });
+
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const randomSpot = () => Math.floor(random() * SPOT_COUNT);
+  const styleSeed = (id) => (styles[id].includes("grandMaster") ? "grandMaster" : pick(styles[id]));
+  // A team is one entry per spot: a hero, an empty spot (id null) or the hero being levelled.
+  const copies = (team, id, except) => team.filter((member, i) => i !== except && member.id === id).length;
+  const fixed = (member) => !member.id || member.leveling;
+  const copyOf = (state) => ({ team: state.team.map((member) => ({ ...member })), presets: { ...state.presets }, attacker: state.attacker });
+  const place = (state, i, id) => {
+    if (fixed(state.team[i]) || copies(state.team, id, i) >= MAX_COPIES) return false;
+    state.team[i] = { id, style: styleSeed(id) };
+    return true;
+  };
+  const swap = (state, i, j) => {
+    [state.team[i], state.team[j]] = [state.team[j], state.team[i]];
+    if (state.attacker === i) state.attacker = j;
+    else if (state.attacker === j) state.attacker = i;
+  };
+
+  function simulate(state) {
+    const placed = state.team.map((member, spot) => ({ member, spot })).filter((entry) => entry.member.id);
+    const slots = placed.map(({ member, spot }) => ({
+      heroId: member.id, rank: rank(member.id), milestones: member.leveling ? 0 : milestones[member.id], style: member.style, ...spots[spot],
+    }));
+    const heroLevels = {};
+    for (const slot of slots) heroLevels[slot.heroId] = levelsFor(slot.heroId, state.presets[slot.heroId] ?? 0);
+    const attacker = Math.max(0, placed.findIndex((entry) => entry.spot === state.attacker));
+    return { placed, slots, heroLevels, attacker, result: simulateLineup(slots, heroesById, accountLevels, attacker, heroLevels) };
+  }
+  // A hero being levelled only gets EXP through Veteran's share, so those lineups must have a Veteran.
+  const needsShare = !!leveling && ids.includes("veteran");
+  const score = (state) => (fixed(state.team[state.attacker]) || (needsShare && !state.team.some((member) => member.id === "veteran"))
+    ? -Infinity : simulate(state).result.exp.boss);
+
+  function start() {
+    const team = Array.from({ length: SPOT_COUNT }, () => ({ id: null }));
+    const free = randomSpot();
+    for (let i = 0; i < SPOT_COUNT; i += 1) {
+      if (leveling && i === free) {
+        team[i] = leveling === "empty" ? { id: null } : { id: leveling, style: styleSeed(leveling), leveling: true };
+        continue;
+      }
+      let id = pick(ids);
+      while (copies(team, id, i) >= MAX_COPIES || (leveling === id && copies(team, id, i) >= MAX_COPIES - 1)) id = pick(ids);
+      team[i] = { id, style: styleSeed(id) };
+    }
+    if (needsShare && !team.some((member) => member.id === "veteran")) {
+      const spot = team.findIndex((member) => !fixed(member));
+      team[spot] = { id: "veteran", style: styleSeed("veteran") };
+    }
+    const chosen = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, pick(presets[hero.id])]));
+    return { team, presets: chosen, attacker: team.findIndex((member) => !fixed(member)) };
+  }
+
+  function change(state) {
+    const next = copyOf(state);
+    const roll = random();
+    const i = randomSpot();
+    const member = next.team[i];
+    if (roll < 0.22) place(next, i, pick(ids));
+    else if (roll < 0.36) {
+      // A hero together with one of its synergy partners.
+      const id = pick(ids);
+      const partner = pick(heroesById[id].synergies)?.hero1;
+      place(next, i, id);
+      if (heroesById[partner] && rank(partner) > 0) place(next, (i + 1 + Math.floor(random() * (SPOT_COUNT - 1))) % SPOT_COUNT, partner);
+    } else if (roll < 0.62) { if (member.id) member.style = pick(styles[member.id]); }
+    else if (roll < 0.70) { if (member.id) next.presets[member.id] = pick(presets[member.id]); }
+    else if (roll < 0.88) swap(next, i, randomSpot());
+    else if (!fixed(member)) next.attacker = i;
+    return next;
+  }
+
+  // Every single change, over and over, until none helps.
+  function polish(state) {
+    let best = copyOf(state);
+    let top = score(best);
+    let improved = true;
+    const attempt = (next) => {
+      const value = score(next);
+      if (value > top + 1e-9) {
+        best = next;
+        top = value;
+        improved = true;
+      }
+    };
+    while (improved) {
+      improved = false;
+      for (let i = 0; i < SPOT_COUNT; i += 1) {
+        for (const id of ids) { const next = copyOf(best); if (place(next, i, id)) attempt(next); }
+        for (const style of styles[best.team[i].id] ?? []) { const next = copyOf(best); next.team[i].style = style; attempt(next); }
+        for (const preset of presets[best.team[i].id] ?? []) { const next = copyOf(best); next.presets[next.team[i].id] = preset; attempt(next); }
+        for (let j = i + 1; j < SPOT_COUNT; j += 1) { const next = copyOf(best); swap(next, i, j); attempt(next); }
+        if (!fixed(best.team[i])) { const next = copyOf(best); next.attacker = i; attempt(next); }
+      }
+    }
+    return { state: best, score: top };
+  }
+
+  function describe({ state, score: total }) {
+    const { placed, slots, heroLevels, attacker, result } = simulate(state);
+    return {
+      score: total,
+      damage: result.damage.average,
+      shareChance: result.exp.shareChance,
+      spellUptime: result.exp.spellUptime,
+      attackerId: slots[attacker].heroId,
+      attackerIndex: attacker,
+      attackerSpot: state.attacker,
+      slots: slots.map((slot) => ({ ...slot, rank: String(slot.rank), preset: state.presets[slot.heroId] ?? 0 })),
+      heroLevels,
+      map,
+      mapPerks,
+      team: state.team.map((member, spot) => {
+        const index = placed.findIndex((entry) => entry.spot === spot);
+        return { spot, heroId: member.id, style: member.style, leveling: !!member.leveling, perk: spots[spot].perk, preset: state.presets[member.id] ?? 0, skillPower: index < 0 ? null : result.skillPowers[index] };
+      }),
+    };
+  }
+
+  function runOnce(steps = STEPS) {
+    let current = start();
+    let currentScore = score(current);
+    let best = current;
+    let bestScore = currentScore;
+    for (let step = 0; step < steps; step += 1) {
+      const temperature = 0.6 * 0.005 ** (step / steps);
+      const next = change(current);
+      const value = score(next);
+      if (value > currentScore || random() < Math.exp((value - currentScore) / temperature)) {
+        current = next;
+        currentScore = value;
+        if (value > bestScore) {
+          best = next;
+          bestScore = value;
+        }
+      }
+    }
+    return describe(polish(best));
+  }
+
+  return { runOnce };
+}

@@ -106,6 +106,7 @@ function getHomeSections(colors, isAdmin) {
       color: "#bf80ff",
       items: [
         { key: "lineupSim", label: "Lineup Simulator", icon: "_synergy.png", desc: "Compare hero milestones and synergies" },
+        { key: "lineupFinder", label: "Lineup EXP Finder", icon: "_synergy.png", desc: "Find your best EXP lineup from your save" },
       ],
     },
     {
@@ -117,7 +118,8 @@ function getHomeSections(colors, isAdmin) {
     },
   ];
 
-  return isAdmin ? sections : sections.filter((section) => section.group !== "Admin" && section.group !== "Experimental");
+  // Experimental is filtered by the caller, through hiddenGroups.
+  return isAdmin ? sections : sections.filter((section) => section.group !== "Admin");
 }
 
 const STORE_LINKS = [
