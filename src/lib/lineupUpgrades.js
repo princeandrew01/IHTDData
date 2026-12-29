@@ -120,8 +120,9 @@ const ascensionEntries = ascension.flatMap((item) => {
 });
 
 // What the Trainee (EXP) spell needs that isn't one of the upgrades above.
-const spellEntry = (id, name, stat, per, max) => ({ key: `spell:${id}`, system: "Trainee spell", name, category: "exp", stat, per, mode: "linear", max, scope: "account" });
+const spellEntry = (id, name, stat, per, max, system = "Trainee spell", category = "exp") => ({ key: `spell:${id}`, system, name, category, stat, per, mode: "linear", max, scope: "account" });
 const spellEntries = [
+  spellEntry("goldLevel", "Rags to Riches spell level", "goldSpellLevel", 1, 25, "Rags to Riches spell", "gold"),
   spellEntry("expLevel", "Trainee spell level", "spellLevel", 1, 25),
   spellEntry("accelerateLevel", "Accelerate spell level", "accelerateLevel", 1, 25),
   spellEntry("challenge", "Spell Levels challenge (+3s)", "spellDuration", 3, 1),
@@ -170,13 +171,34 @@ const mapEntries = [
   mapEntry("spellCooldown", "Spell cooldown reduction (%)", "spellCooldown", -1),
   mapEntry("wavePerkEffect", "Wave perk effect (%)", "wavePerkEffect"),
   mapEntry("expPenalty", "Map Rank EXP penalty (%)", "rankExp", -1),
+  { ...mapEntry("energyIncome", "Energy Income", "energyIncome"), category: "energy" },
+  { ...mapEntry("superEnergyChance", "Super Energy chance (%)", "energySuperChance"), category: "energy" },
+  { ...mapEntry("superEnergyAmount", "Super Energy amount (%)", "energySuperAmount"), category: "energy" },
+  { ...mapEntry("ultraEnergyChance", "Ultra Energy chance (%)", "energyUltraChance"), category: "energy" },
+  { ...mapEntry("ultraEnergyAmount", "Ultra Energy amount (%)", "energyUltraAmount"), category: "energy" },
+  { ...mapEntry("killGold", "Kill Gold (%)", "killGold"), category: "gold" },
+  { ...mapEntry("superGoldChance", "Super Gold chance (%)", "goldSuperChance"), category: "gold" },
+  { ...mapEntry("superGoldAmount", "Super Gold amount (%)", "goldSuperAmount"), category: "gold" },
+  { ...mapEntry("ultraGoldChance", "Ultra Gold chance (%)", "goldUltraChance"), category: "gold" },
+  { ...mapEntry("ultraGoldAmount", "Ultra Gold amount (%)", "goldUltraAmount"), category: "gold" },
+  { ...mapEntry("goldPenalty", "Map Kill Gold penalty (%)", "killGold", -1), category: "gold" },
+  { ...mapEntry("damage", "Damage (%)", "damage"), category: "damage" },
+  { ...mapEntry("attSpeed", "Attack Speed (%)", "attSpeed"), category: "damage" },
+  { ...mapEntry("superCritChance", "Super Crit chance (%)", "superCritChance"), category: "damage" },
+  { ...mapEntry("superCritDmg", "Super Crit damage (%)", "superCritDmg"), category: "damage" },
+  { ...mapEntry("ultraCritChance", "Ultra Crit chance (%)", "ultraCritChance"), category: "damage" },
+  { ...mapEntry("ultraCritDmg", "Ultra Crit damage (%)", "ultraCritDmg"), category: "damage" },
+  { ...mapEntry("damagePenalty", "Map damage penalty (%)", "damage", -1), category: "damage" },
 ];
 
 // Wave perks picked in the current run, and what raises their effect.
 const waveEntry = (id, name, stat, per, max, noMax = false) =>
   ({ key: `wave:${id}`, system: "Wave perks", name, category: "exp", stat, per, mode: "linear", max, noMax, scope: "account" });
 const waveEntries = [
+  { ...waveEntry("energyIncome", "Energy Income perks picked", "waveEnergyIncome", 1, 999, true), category: "energy" },
+  { ...waveEntry("mageEnergy", "Power Mage Energy perks picked", "waveMageEnergy", 1, 999, true), category: "energy" },
   waveEntry("killExp", "Kill EXP perks picked", "waveKillExp", 1, 999, true),
+  { ...waveEntry("killGold", "Kill Gold perks picked", "waveKillGold", 1, 999, true), category: "gold" },
   waveEntry("spellCd", "Spell Cooldown perks picked", "waveSpellCd", 1, 20, true),
   waveEntry("rune", "Rune: Wave Perk Effect", "wavePerkEffect", 2, 10),
   waveEntry("runeMaster", "Rune Master: Wave Perk Effect", "wavePerkEffect", 2, 999, true),
@@ -205,7 +227,7 @@ export const UPGRADES = [
 
 // Bought separately on each hero.
 // A hero's Skill Mastery level. Only Archer's, Ballista's and Veteran's change these figures.
-const heroMasteryEntry = { key: "mastery:level", system: "Skill Mastery", name: "Mastery level (Archer, Ballista, Veteran)",
+const heroMasteryEntry = { key: "mastery:level", system: "Skill Mastery", name: "Mastery level (tag, aura and share heroes)",
   category: "exp", stat: "skillMasteryLevel", per: 1, mode: "linear", max: 10, rankReq: 0, scope: "personal" };
 
 export const HERO_UPGRADES = [...attributeEntries, ...ascensionEntries, heroMasteryEntry];

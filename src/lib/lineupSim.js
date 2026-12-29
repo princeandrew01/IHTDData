@@ -17,6 +17,7 @@
 import combatStylesData from "../data/combat_styles.json";
 import mapsData from "../data/maps.json";
 import { HERO_UPGRADES, upgradeBonuses } from "./lineupUpgrades";
+import { maxHits } from "./lineupDamage";
 
 export const MAX_HEROES = 10;
 export const MAX_COPIES = 3;
@@ -167,8 +168,13 @@ function logSum(values) {
 const SPELL_DURATION = 15;
 const SPELL_COOLDOWN = 180;
 const ACCELERATE_COOLDOWN = 240;
-function expSpell(total) {
-  const level = total("spellLevel");
+const SPELLS = {
+  exp: { level: "spellLevel", instant: "instantSpell_exp", chance: ["expSuperChance", "expUltraChance"] },
+  gold: { level: "goldSpellLevel", instant: "instantRagsToRiches", chance: ["goldSuperChance", "goldUltraChance"] },
+};
+function killSpell(total, kind) {
+  const names = SPELLS[kind];
+  const level = total(names.level);
   if (!level) return null;
   const duration = SPELL_DURATION + total("spellDuration");
   const uptimeFor = (chance, cooldown) => duration / (duration + (1 - Math.min(100, chance) / 100) * cooldown * 10 ** total("spellCooldown"));
@@ -176,7 +182,7 @@ function expSpell(total) {
   const accelerate = total("accelerateLevel");
   const bonus = Math.min(Math.max(accelerate - 20, 0), 5) * 2;
   const bonusUp = bonus ? uptimeFor(total("instantSpell") + total("instantSpell_accelerate"), ACCELERATE_COOLDOWN) : 0;
-  const base = total("instantSpell") + total("instantSpell_exp");
+  const base = total("instantSpell") + total(names.instant);
   // The roll happens with Accelerate's bonus or without it.
   const chance = bonusUp * Math.min(100, base + bonus) + (1 - bonusUp) * Math.min(100, base);
   return {
@@ -185,22 +191,23 @@ function expSpell(total) {
     multiplier: log(1 + Math.min(level, 15) * 0.25),
     // Levels past 15 and 20 also add Super and Ultra EXP chance while it runs.
     extra: {
-      expSuperChance: Math.min(Math.max(level - 15, 0), 5) * 5,
-      expUltraChance: Math.min(Math.max(level - 20, 0), 5) * 2,
+      [names.chance[0]]: Math.min(Math.max(level - 15, 0), 5) * 5,
+      [names.chance[1]]: Math.min(Math.max(level - 20, 0), 5) * 2,
     },
   };
 }
 
-// The EXP crit levels with the spell mixed in by how often it is up.
-function expWithSpell(spell, totalFor) {
-  const off = tierRange(BONUS_GROUPS.exp, totalFor);
+// Crit levels with the spell mixed in by how often it is up.
+function withSpell(spell, tiers, totalFor) {
+  const off = tierRange(tiers, totalFor);
   if (!spell) return off;
-  const on = tierRange(BONUS_GROUPS.exp, (type) => totalFor(type) + (spell.extra[type] ?? 0));
+  const on = tierRange(tiers, (type) => totalFor(type) + (spell.extra[type] ?? 0));
   const always = spell.uptime >= 1;
   return {
     average: always ? on.average + spell.multiplier : logSum([log(1 - spell.uptime) + off.average, log(spell.uptime) + spell.multiplier + on.average]),
     min: always ? on.min + spell.multiplier : off.min,
     max: on.max + spell.multiplier,
+    top: on.top + spell.multiplier,
     steps: always ? on.steps : off.steps,
   };
 }
@@ -229,7 +236,7 @@ const roundHalfUp = (value) => Math.sign(value) * Math.round(Math.abs(value));
 
 const emptySources = () => ({ milestones: {}, synergies: {}, style: {}, upgrades: {} });
 
-const ADDITIVE = /Chance$|^skillMasteryLevel$|^killExp$|^energyIncome$|^skillPower$|^attSpeedMax$|^synergyReduction$|^instantSpell|^spellLevel$|^spellDuration$|^accelerateLevel$/;
+const ADDITIVE = /Chance$|^skillMasteryLevel$|^goldSpellLevel$|^instantRagsToRiches$|^killExp$|^energyIncome$|^skillPower$|^attSpeedMax$|^synergyReduction$|^instantSpell|^spellLevel$|^spellDuration$|^accelerateLevel$/;
 
 export const BONUS_GROUPS = {
   gold: [
@@ -261,13 +268,22 @@ function addBonus(totals, type, amount) {
 }
 
 // "reduction": the ascension Synergy Heroes upgrade lets one partner of a two or three partner synergy be missing.
+const SEPARATE_PARTNERS_FROM = 15;
+
 export function activeSynergies(hero, rank, slots, heroesById, reduction = 0) {
   return hero.synergies.filter((synergy) => {
     const required = synergy.rankRequired ?? 0;
     if (rank < required) return false;
     const partners = [synergy.hero1, synergy.hero2, synergy.hero3].filter((id) => id && heroesById[id]);
-    const present = partners.filter((id) => slots.some((slot) => slot.heroId === id && slot.rank >= required));
-    return present.length >= partners.length - (partners.length > 1 && reduction > 0 ? 1 : 0);
+    const needed = partners.length - (partners.length > 1 && reduction > 0 ? 1 : 0);
+    const ready = (id) => slots.filter((slot) => slot.heroId === id && slot.rank >= required).length;
+    // Up to tier 14 one hero can fill every slot naming it. From tier 15 each slot takes its own hero, and
+    // the hero with the synergy can't also be one of its partners.
+    if (synergy.synergyLevel < SEPARATE_PARTNERS_FROM) return partners.filter((id) => ready(id) > 0).length >= needed;
+    const filled = [...new Set(partners)].reduce((sum, id) => sum + Math.min(
+      partners.filter((partner) => partner === id).length, ready(id) - (id === hero.id ? 1 : 0),
+    ), 0);
+    return filled >= needed;
   });
 }
 
@@ -295,7 +311,9 @@ function tierRange(tiers, totalFor, overflow = OVERFLOW) {
   });
   // Each outcome is "got to this level and no further".
   const average = logSum(hits.map((value, i) => log(reaches[i] - (reaches[i + 1] ?? 0)) + value));
-  return { average, min, max: hit, steps }; // max: every level lands, up to Divine
+  // top: the biggest roll there is a chance of, so levels with no chance at all are left out.
+  const top = hits.reduce((best, value, i) => (reaches[i] > 0 ? value : best), 0);
+  return { average, min, max: hit, top, steps }; // max: every level lands, up to Divine
 }
 
 function addStyleBonus(totals, bonus) {
@@ -323,9 +341,29 @@ function perkScale(slot, kind) {
   return 1 + (PLACEMENT_PERKS[kind].statAmt * perkLevelOf(slot)) / 100;
 }
 
+// Level objects are never changed in place, so what they give only needs working out once.
+const accountCache = new WeakMap();
+function accountBonuses(levels) {
+  let found = accountCache.get(levels);
+  if (!found) accountCache.set(levels, (found = upgradeBonuses(levels)));
+  return found;
+}
+const heroCache = new WeakMap();
+function heroBonuses(levels, rank) {
+  let byRank = heroCache.get(levels);
+  if (!byRank) heroCache.set(levels, (byRank = new Map()));
+  let found = byRank.get(rank);
+  if (!found) byRank.set(rank, (found = upgradeBonuses(levels, HERO_UPGRADES.filter((upgrade) => rank >= upgrade.rankReq))));
+  return found;
+}
+const NO_LEVELS = {};
+
 // slots: [{ heroId, rank, milestones, style, perk, perkLevel }] where milestones is how many the hero has reached.
 // levels: account upgrade levels by key (see lineupUpgrades). attacker: index of the slot landing the kill.
 // heroLevels: { heroId: attribute and ascension levels by key }, shared by every copy of that hero.
+// A Power Mage's energy, in wave incomes, before anything raises it.
+const POWER_MAGE_BASE = 50;
+
 export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}) {
   const team = emptySources();
   const members = slots
@@ -336,17 +374,16 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const styles = members.map((member) => member.style);
   // Account upgrades apply once. Attributes and ascension belong to a hero; the "all heroes" ones reach
   // the whole team, once for every copy on the map.
-  const account = upgradeBonuses(levels);
+  const account = accountBonuses(levels);
   const accountScale = (stat) => account.filter((bonus) => bonus.stat === stat)
     .reduce((product, bonus) => product * (1 + bonus.amount / 100), 1);
   const isScale = (stat) => stat === "milestoneBonus" || stat === "synergyBonus" || stat.startsWith("synergyTier") || stat === "masteryPower" || stat === "wave"
-    || stat === "wavePerkEffect" || stat === "waveKillExp" || stat === "waveSpellCd";
+    || stat.startsWith("wave");
   for (const bonus of account) {
     if (!isScale(bonus.stat)) addBonus(team.upgrades, bonus.stat, bonus.amount);
   }
   for (const member of members) {
-    const unlocked = HERO_UPGRADES.filter((upgrade) => member.slot.rank >= upgrade.rankReq);
-    member.bought = upgradeBonuses(heroLevels[member.slot.heroId] ?? {}, unlocked);
+    member.bought = heroBonuses(heroLevels[member.slot.heroId] ?? NO_LEVELS, member.slot.rank);
     for (const bonus of member.bought) {
       if (!isScale(bonus.stat)) addBonus((bonus.scope === "global" ? team : member.personal).upgrades, bonus.stat, bonus.amount);
     }
@@ -382,9 +419,45 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const waveEffect = accountScale("wavePerkEffect");
   const waveKillExp = log(1 + 0.01 * waveEffect * (levels["wave:killExp"] ?? 0));
   if (waveKillExp) team.upgrades.rankExp = (team.upgrades.rankExp ?? 0) + waveKillExp;
+  const waveKillGold = log(1 + 0.15 * waveEffect * (levels["wave:killGold"] ?? 0));
+  if (waveKillGold) team.upgrades.killGold = (team.upgrades.killGold ?? 0) + waveKillGold;
+  const waveEnergyIncome = Math.round(waveEffect * (levels["wave:energyIncome"] ?? 0));
+  if (waveEnergyIncome) team.upgrades.energyIncome = (team.upgrades.energyIncome ?? 0) + waveEnergyIncome;
+  // Automation and ad boosts for one kind of income, when the levels carry them.
+  const boost = levels["boost:group"];
+  const adAmount = (levels["boost:ad"] ?? 1) * (levels["boost:ad"] ? 1 + (levels["map:adBonus"] ?? 0) / 100 : 1);
+  if (boost && boost !== "skillPower") {
+    const add = (stat, amount) => { team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount; };
+    const auto = log(levels["boost:auto"] ?? 1);
+    const crit = boost === "damage";
+    add(crit ? "superCritChance" : `${boost}SuperChance`, levels["boost:autoSuperChance"] ?? 0);
+    add(crit ? "superCritDmg" : `${boost}SuperAmount`, log(levels["boost:autoSuperAmount"] ?? 1));
+    add(crit ? "ultraCritChance" : `${boost}UltraChance`, levels["boost:adUltraChance"] ?? 0);
+    add(crit ? "ultraCritDmg" : `${boost}UltraAmount`, log(levels["boost:adUltraAmount"] ?? 1));
+    // Gold automation raises the wave's base gold and then the kill again.
+    if (boost === "gold") add("killGold", 2 * auto + log(adAmount));
+    if (boost === "exp") add("rankExp", auto + log(adAmount));
+    if (boost === "energy") add("energyPct", auto);
+  }
+  // Damage: the automation, ad, spells, wave perks and one-off multipliers.
+  if (boost === "damage") {
+    const add = (stat, amount) => { team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount; };
+    add("damage", (levels["damage:account"] ?? 0) + log(levels["boost:auto"] ?? 1) + log(adAmount)
+      + log(1 + 0.15 * waveEffect * (levels["wave:damage"] ?? 0)));
+    for (const stat of ["attSpeed", "critChance", "superCritChance", "ultraCritChance", "superCritDmg", "ultraCritDmg"]) add(stat, levels[`damage:${stat}`] ?? 0);
+    add("critDmg", (levels["damage:critDmg"] ?? 0) + log(1 + 0.15 * waveEffect * (levels["wave:critDmg"] ?? 0)));
+    add("critChance", 5 * waveEffect * (levels["wave:critChance"] ?? 0));
+  }
+  // The energy ad multiplies what is paid out, not the income that skills scale with.
+  const energyAd = boost === "energy" ? log(adAmount) : 0;
   const waveSpellCd = 1 - 0.05 * waveEffect * (levels["wave:spellCd"] ?? 0);
   if (waveSpellCd < 1) team.upgrades.spellCooldown = (team.upgrades.spellCooldown ?? 0) + log(Math.max(0.01, waveSpellCd));
-  const spell = expSpell(teamTotal);
+  for (const [stat, amount] of [
+    ["skillPower", (levels["account:skillPower"] ?? 0) + Math.round(waveEffect * (levels["wave:skillPower"] ?? 0)) + (levels["spell:skillPowerFlat"] ?? 0)],
+    ["skillPowerPct", levels["spell:skillPowerPct"] ?? 0],
+  ]) if (amount) team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount;
+  const spell = killSpell(teamTotal, "exp");
+  const goldSpell = killSpell(teamTotal, "gold");
   const skillPowers = members.map((member) => {
     const total = (type) => SOURCES.reduce((sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0), 0);
     return Math.round(total("skillPower") * 10 ** total("skillPowerPct") * perkScale(member.slot, "skill_power_pct"));
@@ -405,6 +478,18 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
     };
   });
 
+  // Sovereign's skill: Super Gold chance and amount for kills in range, and its mastery raises Ultra Gold
+  // amount. Masteries count as fully stacked. The strongest copy counts.
+  let sovereign = null;
+  members.forEach((member, index) => {
+    if (member.hero.id !== "sovereign") return;
+    sovereign = {
+      chance: Math.max(sovereign?.chance ?? 0, Math.round(5 + 0.2 * skillPowers[index])),
+      amount: Math.max(sovereign?.amount ?? 0, 1.25 + 0.01 * skillPowers[index]),
+      mastery: Math.max(sovereign?.mastery ?? 0, 0.1 * masteryOf(member) * 200),
+    };
+  });
+
   const heroes = members.map((member, index) => {
     const baseCrit = BASE_CRIT_CHANCE[member.hero.id] ?? 0;
     // A hero gets every "all heroes" bonus plus its own. Multipliers come back as logs.
@@ -413,10 +498,13 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       type === "critChance" ? baseCrit : 0,
     );
     const hit = tierRange(BONUS_GROUPS.damage, totalFor);
-    const gold = tierRange(BONUS_GROUPS.gold, totalFor);
+    const goldTotal = !sovereign ? totalFor : (type) => totalFor(type)
+      + (type === "goldSuperChance" ? sovereign.chance : 0) + (type === "goldSuperAmount" ? log(sovereign.amount) : 0)
+      + (type === "goldUltraAmount" ? log(1 + sovereign.mastery) : 0);
+    const gold = withSpell(goldSpell, BONUS_GROUPS.gold, goldTotal);
     const expTotal = !veteran ? totalFor : (type) => totalFor(type)
       + (type === "expSuperChance" ? veteran.chance : 0) + (type === "expSuperAmount" ? log(1 + veteran.mastery) : 0);
-    const exp = expWithSpell(spell, expTotal);
+    const exp = withSpell(spell, BONUS_GROUPS.exp, expTotal);
     const skillPower = skillPowers[index];
     // A kill gives (1 + flat EXP) x EXP% before crits.
     const baseExp = log(1 + totalFor("killExp")) + totalFor("rankExp");
@@ -445,6 +533,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
         bonus: killGold, bossBonus: totalFor("bossGold"),
         boss: gold.average + killGold + bossGold, bossMin: gold.min + killGold + bossGold, bossMax: gold.max + killGold + bossGold,
         ...tierStats(gold),
+        ...(goldSpell ? { spellChance: goldSpell.chance, spellUptime: goldSpell.uptime * 100, spellBoost: logSum([log(1 - goldSpell.uptime), log(goldSpell.uptime) + goldSpell.multiplier]) } : {}),
       },
       exp: {
         average: exp.average + baseExp, min: exp.min + baseExp, max: exp.max + baseExp,
@@ -456,6 +545,20 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       },
     };
   });
+
+  if (boost === "damage") {
+    const hits = maxHits(members.map((member, index) => ({
+      id: member.hero.id,
+      skillPower: skillPowers[index],
+      mastery: masteryOf(member),
+      baseDamage: member.hero.baseStats.damage,
+      range: member.hero.baseStats.range,
+      baseSpeed: BASE_ATTACK_SPEED[member.hero.id] ?? 1,
+      total: (type) => SOURCES.reduce((sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0),
+        type === "critChance" ? BASE_CRIT_CHANCE[member.hero.id] ?? 0 : 0),
+    })), levels, (total) => tierRange(BONUS_GROUPS.damage, total).top);
+    heroes.forEach((hero, index) => { hero.damage.hit = hits[index]; });
+  }
 
   const energy = tierRange(BONUS_GROUPS.energy, teamTotal);
   const attackerStats = heroes[attacker] ?? heroes[0];
@@ -485,6 +588,8 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       const base = (kind === "tag" ? TAG_MULTIPLIER : AURA_MULTIPLIER)(skillPower);
       if (heroId === "archer") result[group][kind] = log(base + 0.0002 * bestMastery(heroId) * wave);
       else if (heroId === "ballista") result[group][kind] = log(base) + log(1 + 0.002 * bestMastery(heroId) * 100);
+      else if (heroId === "hunter") result[group][kind] = log(base) + log(1 + 0.1 * bestMastery(heroId));
+      else if (heroId === "rogue") result[group][kind] = log(base) + log(1 + 0.02 * bestMastery(heroId) * 200);
       else result[group][kind] = log(base);
     }
   }
@@ -499,5 +604,23 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   }
   const { tag, aura } = result.energy;
   if (tag !== undefined || aura !== undefined) result.energy.perKill = logSum([tag, aura].filter((value) => value !== undefined));
+
+  // The biggest energy one wave can give: its payout with every crit level that can land, the income each
+  // Arbalest's tag adds to it (Arbalest mastery), and one kill that is tagged and inside the Captain's aura.
+  const arbalests = members.filter((member) => member.hero.id === "arbalest").length;
+  const tagMastery = arbalests * Math.round(5 * bestMastery("arbalest"));
+  result.energy.waveDrop = energyAd + logSum([baseEnergy + energy.top, ...(tagMastery ? [log(tagMastery) + energy.top] : []),
+    ...(result.energy.perKill === undefined ? [] : [result.energy.perKill])]);
+
+  // The biggest energy one Power Mage can give: a golden one, killed by the attacker inside the Captain's aura.
+  // The game pays Power Mages with the average crit, not a roll.
+  const golden = (levels["mage:golden"] ?? 0) + (levels["map:mageGolden"] ?? 0) > 0;
+  const attackerHero = (slots[attacker] ?? slots[0])?.heroId;
+  const killerRank = heroLevels[attackerHero]?.["attribute:personal:powerMageEnergy"] ?? 0;
+  const mage = baseEnergy + energy.average + log(POWER_MAGE_BASE) + log(levels["mage:mult"] ?? 1) + log(1 + 0.1 * killerRank)
+    + teamTotal("powerMageEnergy") + log(1 + 0.15 * waveEffect * (levels["wave:mageEnergy"] ?? 0))
+    + log(golden ? 10 : 1) + log(1 + 0.08 * 30 * bestMastery("captain")); // Captain mastery at full stacks
+  const spawned = mage + log(levels["boost:mageAuto"] ?? 1);
+  result.energy.mageDrop = energyAd + (aura === undefined ? spawned : logSum([spawned, aura]));
   return result;
 }

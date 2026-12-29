@@ -207,11 +207,15 @@ Object.assign(UPGRADE_FIELDS, {
   "tickets:Combat:instant_spell_chance": "ticketInstantSpellCdChance",
   "mastery:Combat:instant_spell_chance": "masteryInstantSpellCd",
   "spell:expLevel": "spellKillExp",
+  "spell:goldLevel": "spellKillGold",
   "spell:accelerateLevel": "spellHeroSkillCd",
   "spell:challenge": "chalSpellLevels",
   "synergy:mastery12": "masterySynergy12Bonus",
   "mastery:prestige": "prestigeMasteryPower",
   "wave:killExp": "wavePerkKillExp",
+  "wave:killGold": "wavePerkKillGold",
+  "wave:energyIncome": "wavePerkEnergyIncome",
+  "wave:mageEnergy": "wavePerkProducerEnergy",
   "wave:spellCd": "wavePerkSpellCd",
   "wave:rune": "runeWavePerkEffect",
   "wave:runeMaster": "runeMasterWavePerkEffect2",
@@ -233,6 +237,7 @@ const MAP_PERKS = {
     { key: "mastery:map", perk: 7, level: "map1Perks_masterySkillPower", base: 3, per: 1 },
   ],
   1: [
+    { key: "map:adBonus", perk: 12, level: "map2Perks_adBonus", base: 5, per: 1 },
     { key: "synergy:map56", perk: 9, level: "map2Perks_synergy56", base: 15, per: 3 },
     { key: "synergy:map78", perk: 10, level: "map2Perks_synergy78", base: 10, per: 2 },
     { key: "mastery:map", perk: 15, level: "map2Perks_masterySkillPower", base: 10, per: 2 },
@@ -245,20 +250,46 @@ const MAP_PERKS = {
     { key: "map:superExpAmount", perk: 20, level: "map3Perks_superExpAmount", base: 25, per: 5 },
     { key: "map:milestoneBonus", perk: 23, level: "map3Perks_milestoneBonus", base: 5, per: 1 },
   ],
-  5: [{ key: "map:spellCooldown", perk: 43, level: "map6Perks_spellCooldown", base: 15, per: 1 },
+  4: [
+    { key: "map:damage", perk: 32, level: "map5Perks_damage", base: 75, per: 10 },
+    { key: "map:attSpeed", perk: 34, level: "map5Perks_attSpeed", base: 15, per: 2 },
+    { key: "map:superCritChance", perk: 36, level: "map5Perks_superCritChance", base: 15, per: 3 },
+    { key: "map:superCritDmg", perk: 37, level: "map5Perks_superCritDmg", base: 75, per: 15 },
+    { key: "map:killGold", perk: 33, level: "map5Perks_gold", base: 50, per: 10 },
+    { key: "map:superGoldChance", perk: 38, level: "map5Perks_superGoldChance", base: 15, per: 3 },
+    { key: "map:superGoldAmount", perk: 39, level: "map5Perks_superGoldAmount", base: 75, per: 15 },
+  ],
+  5: [{ key: "map:energyIncome", perk: 40, level: "map6Perks_energyIncome", base: 5, per: 1 },
+    { key: "map:superEnergyChance", perk: 41, level: "map6Perks_superEnergyChance", base: 5, per: 1 },
+    { key: "map:superEnergyAmount", perk: 42, level: "map6Perks_superEnergyAmount", base: 10, per: 5 },
+    { key: "map:mageGolden", perk: 46, level: "map6Perks_powerMageGoldenChance", base: 2, per: 1 },
+    { key: "map:spellCooldown", perk: 43, level: "map6Perks_spellCooldown", base: 15, per: 1 },
     { key: "spell:mapInstant", perk: 47, level: "map6Perks_instantSpellChance", base: 2, per: 1 }],
 };
 const MAP_PERK_KEYS = [...new Set([...Object.values(MAP_PERKS).flat().map((entry) => entry.key),
-  "map:ultraExpChance", "map:ultraExpAmount", "map:expPenalty"])];
+  "map:ultraExpChance", "map:ultraExpAmount", "map:expPenalty",
+  "map:ultraGoldChance", "map:ultraGoldAmount", "map:goldPenalty",
+  "map:ultraEnergyChance", "map:ultraEnergyAmount",
+  "map:ultraCritChance", "map:ultraCritDmg", "map:damagePenalty"])];
+const MAP_DAMAGE_PENALTY = { 5: 50 };
+const ASTRAL_DAMAGE_DAY = { "map:damage": 100, "map:superCritChance": 10, "map:superCritDmg": 50, "map:ultraCritChance": 5, "map:ultraCritDmg": 25 };
 // Rank EXP some maps take away, in percent.
 const MAP_EXP_PENALTY = { 3: 35, 4: 50 };
 const ASTRAL = 6;
-// Astral Battleground changes daily; only Exp Day is worked out, as percents before the map's own bonus.
+// Astral Battleground changes daily; only Exp, Gold and Energy Day are worked out, as percents before the map's
+// own bonus.
+const MAP_GOLD_PENALTY = { 2: 35 };
+const ASTRAL_ENERGY_DAY = { "map:energyIncome": 10, "map:superEnergyChance": 5, "map:superEnergyAmount": 25, "map:ultraEnergyChance": 2, "map:ultraEnergyAmount": 10 };
+const ASTRAL_GOLD_DAY = { "map:killGold": 100, "map:superGoldChance": 10, "map:superGoldAmount": 50, "map:ultraGoldChance": 5, "map:ultraGoldAmount": 25 };
 const ASTRAL_EXP_DAY = { "map:rankExp": 25, "map:superExpChance": 5, "map:superExpAmount": 25, "map:ultraExpChance": 2, "map:ultraExpAmount": 10 };
+const ASTRAL_SKILL_DAY = { "map:skillPower": 5 };
+// The perk that raises each day's bonuses.
+const ASTRAL_GROUPS = new Map([[ASTRAL_DAMAGE_DAY, "map7Perks_dmgGroup1"], [ASTRAL_GOLD_DAY, "map7Perks_goldGroup2"],
+  [ASTRAL_EXP_DAY, "map7Perks_expGroup3"], [ASTRAL_ENERGY_DAY, "map7Perks_energyGroup4"], [ASTRAL_SKILL_DAY, "map7Perks_skillGroup6"]]);
 
 // Every map perk entry for a map, zero where it doesn't apply. The perk upgrades and two challenges raise them.
 // all: every perk of the map that changes EXP, equipped or not (no map has more of those than perk slots).
-function mapPerks(save, map, all = false) {
+function mapPerks(save, map, all = false, day = ASTRAL_EXP_DAY) {
   const bonus = (1 + 0.02 * (save.ultimusMapPerks ?? 0)) * (1 + 0.02 * (save.runeMapPerks ?? 0)) * (1 + 0.05 * (save.masteryMapPerks ?? 0))
     * (save.chalWave35kAllMaps ? 1.1 : 1) * (save.chal_lbIcons_unlockAll ? 1.1 : 1);
   const values = Object.fromEntries(MAP_PERK_KEYS.map((key) => [key, 0]));
@@ -268,13 +299,167 @@ function mapPerks(save, map, all = false) {
     if (level >= 0 && (all || save[`map${map + 1}Perks_equipped`]?.includes(entry.perk))) values[entry.key] = Math.round((entry.base + entry.per * level) * bonus);
   }
   values["map:expPenalty"] = MAP_EXP_PENALTY[map] ?? 0;
+  values["map:goldPenalty"] = MAP_GOLD_PENALTY[map] ?? 0;
+  values["map:damagePenalty"] = MAP_DAMAGE_PENALTY[map] ?? 0;
   if (map === ASTRAL) {
     const astral = (save.bgChal_astralMap_wave50k ? 1.15 : 1) * (1 + 0.02 * (save.runeMasterAstralMapPerks ?? 0))
-      * bonus * (1 + 0.1 * (save.map7Perks_expGroup3 ?? 0));
-    for (const [key, base] of Object.entries(ASTRAL_EXP_DAY)) values[key] = Math.round(base * astral);
+      * bonus * (1 + 0.1 * (save[ASTRAL_GROUPS.get(day)] ?? 0));
+    for (const [key, base] of Object.entries(day)) values[key] = Math.round(base * astral);
   }
   return values;
 }
+
+const WORKSHOP = "workshopLevelIdle";
+// Each automation at the highest level the workshop lets it climb to. per: what a level of the workshop's
+// amount upgrade is worth. superScale: how much a level of its Super tier adds to the amount.
+const AUTOMATIONS = {
+  gold: { name: "Gold", per: 5, superScale: 10 },
+  exp: { name: "Exp", per: 1, superScale: 0.5 },
+  energy: { name: "Energy", per: 1, superScale: 0.5 },
+  damage: { name: "Damage", per: 10, superScale: 15 },
+};
+const times = (value) => `×${Number(value.toFixed(2)).toLocaleString()}`;
+
+// The automation and ad that go with what a finder looks for, at the most the save allows. levels feed the
+// calculator; rows list what was counted, as [name, figure]. The ad's amount also depends on the map's ad bonus perk.
+function boostsFor(save, group) {
+  const level = (field) => Number(plain(save[field])) || 0;
+  const { name, per, superScale } = AUTOMATIONS[group];
+  const levels = {};
+  const rows = [];
+  if (save[`functionUnlockedIdle${name}`]) {
+    const top = level(`${WORKSHOP}${name}Max`);
+    const amount = 1 + 0.01 * top * level(`${WORKSHOP}${name}Amount`) * per;
+    const tier = Math.floor(top / 3);
+    const chance = tier * level(`${WORKSHOP}${name}Super`);
+    const superAmount = 1 + 0.01 * chance * superScale;
+    Object.assign(levels, { "boost:auto": amount, "boost:autoSuperChance": chance, "boost:autoSuperAmount": superAmount });
+    rows.push([`${name === "Exp" ? "EXP" : name} automation (level ${top})`, group === "gold" ? `${times(amount)}, applied twice: ${times(amount ** 2)}` : times(amount)],
+      ["Automation Super chance", `+${chance}%`], ["Automation Super amount", times(superAmount)]);
+  }
+  if (save.functionUnlockedClaimAd || save.iapSkipAds) {
+    // Ads start at x2.
+    const ad = 2 * (1 + 0.05 * level("runeAdReward")) * (1 + 0.01 * level("runeMasterActivePlayBonusReward")) * (1 + 0.05 * level("prestigeVideoAdBonus"))
+      * (1 + 0.1 * level("gemsAdBonusAmt")) * (save.lbIconGems11 ? 1.1 : 1) * (save.functionUnlockedClaimAd ? 1 + 0.02 * level("workshopLevelClaimAdsReward") : 1);
+    const [upgrade, amountField] = { gold: ["prestigeVideoAdUltraGold", "Amount"], exp: ["ultimusVideoAdUltraExp", "Amount"],
+      energy: ["ultimusVideoAdUltraEnergy", "Amount"], damage: ["prestigeVideoAdUltraCrit", "Damage"] }[group];
+    const ultraChance = level(`${upgrade}Chance`);
+    const ultraAmount = 1 + 0.05 * level(`${upgrade}${amountField}`);
+    Object.assign(levels, { "boost:ad": ad, "boost:adUltraChance": ultraChance, "boost:adUltraAmount": ultraAmount });
+    rows.push([`${name === "Exp" ? "EXP" : name} ad`, times(ad)], ["Ad Ultra chance", `+${ultraChance}%`], ["Ad Ultra amount", times(ultraAmount)]);
+  }
+  // Power Mages the automation spawns pay more.
+  if (group === "energy" && save.functionUnlockedProducers && level("workshopLevelProducerBonus")) {
+    levels["boost:mageAuto"] = 1 + 0.08 * level("workshopLevelProducerBonus");
+  }
+  return { levels, rows };
+}
+
+// One-off multipliers on all hero damage (challenges, icons and backgrounds), from the game's code.
+const DAMAGE_FLAGS = {
+  chalHeroLevel1: 1.25,
+  chalHeroLevel2: 2,
+  chalHeroLevel3: 3,
+  chalMeleeKills: 1.25,
+  chalBattlepassLevel2: 2,
+  chalDailyTasksCompleted: 2.5,
+  chalHighestKillcount: 3.5,
+  chalBattlepassLevel75: 4,
+  chalWaveOnlyCommonHeroes: 5,
+  chalWavePerksDamage15: 6,
+  chal_kills_allMaps_10m: 3.5,
+  chal_kills_100m_singleHero: 3.5,
+  lbIconGold2: 1.1,
+  lbIconGold4: 1.2,
+  lbIconGold6: 1.3,
+  lbIconGold8: 1.4,
+  lbIconGold10: 1.5,
+  lbIconGold12: 1.75,
+  lbIconGold14: 2,
+  lbIconGold16: 2.25,
+  lbIconEnergy1: 1.1,
+  lbIconEnergy3: 1.2,
+  lbIconEnergy5: 1.3,
+  lbIconEnergy7: 1.4,
+  lbIconEnergy9: 1.5,
+  lbIconEnergy11: 1.75,
+  lbIconEnergy13: 2,
+  lbIconEnergy15: 2.25,
+  lbIconGems1: 1.25,
+  lbIconTourney1: 1.25,
+  lbIconTourney3: 1.5,
+  lbIconTourney5: 1.75,
+  lbIconTourney7: 2,
+  lbIconTourney8: 3.5,
+  lbIconTokensSupreme1: 1.25,
+  lbIconTokensSupreme5: 1.5,
+  lbIconMastery1: 2,
+  bgChalTimePlayed: 1.05,
+  bgChalHighestWaveMap5a: 1.35,
+  bgChalHighestWaveMap2b: 1.75,
+  bgChalPrestige2: 1.25,
+  bgChalKillBosses: 1.15,
+  bgChalHighestHeroRank3: 1.5,
+  bgChalHighestHeroRank6: 2.25,
+  bgChalAllHeroRanks1: 1.25,
+  bgChalAllHeroRanks3: 1.75,
+  bgChalAchievementStars4: 2.5,
+  bgChal_allMeleeHeroes_10mKills: 3.5,
+};
+const DAMAGE_FONTS = [["fontColorChallengeCompleted", 4, 2], ["fontColorChallengeCompleted", 6, 2], ["fontStyleChallengeCompleted", 1, 2], ["fontStyleChallengeCompleted", 3, 2], ["fontStyleChallengeCompleted", 13, 3.5]];
+
+// A number the game saves as { mantissa, exponent }, as its base-10 logarithm.
+const bigLog = (value) => {
+  const found = plain(value);
+  if (found && typeof found === "object") return Math.log10(found.mantissa) + found.exponent;
+  return Math.log10(Number(found) || 0);
+};
+
+// What the Damage finder needs on top of the automation and ad: the level damage of the best levelled hero in
+// the save, everything that multiplies all hero damage once, the hero spells and the wave perks.
+function damageFor(save) {
+  const level = (field) => Number(plain(save[field])) || 0;
+  let top = { damage: 0, level: 0 };
+  for (const [key, list] of Object.entries(save)) {
+    if (!/HeroData(Active)?$|^listHeroDataPrefabs$/.test(key) || !Array.isArray(list)) continue;
+    for (const hero of parseAll(list)) {
+      const damage = bigLog(hero.levelDps_big);
+      if (damage > top.damage) top = { damage, level: Number(plain(hero.level)) || 0 };
+    }
+  }
+  const flags = Object.entries(DAMAGE_FLAGS).reduce((sum, [field, value]) => sum + (save[field] ? Math.log10(value) : 0), 0)
+    + DAMAGE_FONTS.reduce((sum, [field, index, value]) => sum + (save[field]?.[index] ? Math.log10(value) : 0), 0);
+  const banked = ["bpDamage", "communityEventDamageBonus", "taskMasterPermDmg"].reduce((sum, field) => sum + Math.max(0, bigLog(save[field]) || 0), 0);
+  const other = Math.log10((1 + 0.25 * level("giftcodeDamage")) * (1 + 0.1 * level("adsWatched") / 5) * (save.iapDamage ? 2 : 1));
+  // Spells: each effect unlocks at level 1, 16 and 21 and rises for up to 15, 5 and 5 levels.
+  const spell = (field) => { const at = level(field); return [Math.min(at, 15), Math.min(Math.max(at - 15, 0), 5), Math.min(Math.max(at - 20, 0), 5)]; };
+  const dmg = spell("spellHeroDmg");
+  const speed = spell("spellHeroAttSpeed");
+  const chance = spell("spellHeroCritChance");
+  const crit = spell("spellHeroCritDmg");
+  const skillPower = spell("spellHeroSkillPower");
+  const levels = {
+    "damage:base": top.damage,
+    "damage:account": flags + banked + other + Math.log10(1 + 0.25 * dmg[0]),
+    "damage:attSpeed": Math.log10(1 + 0.2 * speed[0]),
+    "damage:critChance": 10 * chance[0], "damage:superCritChance": 5 * chance[1], "damage:ultraCritChance": 2 * chance[2],
+    "damage:critDmg": Math.log10(1 + 0.25 * crit[0]), "damage:superCritDmg": Math.log10(1 + 0.15 * crit[1]), "damage:ultraCritDmg": Math.log10(1 + 0.1 * crit[2]),
+    "spell:skillPowerFlat": skillPower[0],
+    "spell:skillPowerPct": Math.log10(1 + 0.02 * skillPower[2]),
+    "wave:damage": level("wavePerkDamage"), "wave:critDmg": level("wavePerkCritDmg"), "wave:critChance": level("wavePerkCritChance"),
+  };
+  const rows = [
+    [`Hero level damage (your best hero, Lv ${top.level.toLocaleString()})`, top.damage > 0 ? `1e${Math.floor(top.damage)}` : "Not found"],
+    ["Damage, attack speed, crit and skill power spells", "Your levels"],
+    ["Wave perks: damage, crit damage, crit chance picks", `${levels["wave:damage"]}, ${levels["wave:critDmg"]}, ${levels["wave:critChance"]}`],
+  ];
+  return { levels, rows };
+}
+
+// The game's names for the map perks worked out here.
+export const mapPerkNames = (map) => (MAP_PERKS[map] ?? []).map((entry) => ({
+  key: entry.key, name: mapsData.maps[map].perks.find((perk) => perk.perkEnum === entry.perk)?.name ?? entry.key,
+}));
 
 // The placement perk on each of a map's ten spots.
 function mapSpots(save, map) {
@@ -293,7 +478,7 @@ const ATTRIBUTE_FIELDS = {
   rankUltraCritDmg: "personal:ultraCritDmg", rankUltraGoldChance: "personal:ultraGoldChance",
   rankUltraGoldAmount: "personal:ultraGoldAmt", rankBossGold: "personal:bossGold", rankBossExp: "personal:bossExp",
   rankDamage2: "global:damage2", rankKillGold2: "global:killGold2", rankKillExp2: "global:progressiveRankExp",
-  rankEnergyIncome: "global:energyIncome", rankSuperExpChance: "global:superExpChance",
+  rankEnergyIncome: "global:energyIncome", rankProducerEnergy: "personal:powerMageEnergy", rankSuperExpChance: "global:superExpChance",
   rankSuperExpAmount: "global:superExpAmt", rankSuperEnergyChance: "global:superEnergyChance",
   rankSuperEnergyAmount: "global:superEnergyAmt",
 };
@@ -372,6 +557,16 @@ function lineupSlots(save, entries, map) {
   });
 }
 
+// What the account's own upgrades do for Power Mages, whatever the lineup.
+function powerMageAccount(save) {
+  const level = (field) => Number(plain(save[field])) || 0;
+  return {
+    "mage:mult": (1 + 0.05 * level("prestigeProducerEnergy")) * (1 + 0.1 * level("tournProducerEnergy")) * (1 + 0.1 * level("ultimusProducerEnergy"))
+      * (save.lbIconTech6 ? 1.15 : 1) * (save.lbIconTickets4 ? 1.1 : 1) * (save.bgChalKillProducers ? 1.5 : 1),
+    "mage:golden": level("prestigeGoldenProducerChance") + level("ticketGoldenProducer") + level("ultimusProducerGoldenChance") + level("supTechGoldenProducerChance"),
+  };
+}
+
 export function profileFromSave(save) {
   // Hero records are listed in the game's hero number order.
   const heroes = Object.fromEntries(parseAll(save.listHeroDataPrefabs).map((data, index) => [idByNumber[index], heroRecord(data)]).filter(([id]) => id));
@@ -390,30 +585,91 @@ export function profileFromSave(save) {
       if (slots.length) lineups.push({ id: `${map}-${number}`, map, name: save[`map${map}PresetNames`]?.[number - 1] || `Preset ${number}`, mapPerks: mapPerks(save, map), slots });
     }
   });
-  const maps = mapsData.maps.map((_, map) => ({ spots: mapSpots(save, map), mapPerks: mapPerks(save, map), expPerks: mapPerks(save, map, true) }));
-  return { heroes, upgrades, lineups, maps };
+  // ownedPerks: levels of the spot perks a finder may equip on the attacker's spot, equipped now or not.
+  const maps = mapsData.maps.map((_, map) => ({ spots: mapSpots(save, map), ownedPerks: Object.fromEntries(PERKS.filter(Boolean)
+    .map(([perk, field]) => [perk, Number(plain(save[`map${map + 1}Slots_${field}`])) || 0])), mapPerks: mapPerks(save, map), expPerks: mapPerks(save, map, true), goldPerks: mapPerks(save, map, true, ASTRAL_GOLD_DAY), energyPerks: mapPerks(save, map, true, ASTRAL_ENERGY_DAY), damagePerks: mapPerks(save, map, true, ASTRAL_DAMAGE_DAY), skillPerks: mapPerks(save, map, true, ASTRAL_SKILL_DAY) }));
+  Object.assign(upgrades, powerMageAccount(save));
+  // Flat Skill Power from challenges, an icon, a background and a name colour, and the wave perk.
+  upgrades["account:skillPower"] = (save.chalMageKills ? 3 : 0) + (save.chalSkillKills ? 1 : 0) + (save.lbIconGems5 ? 3 : 0)
+    + (save.bgChal_totalRanks_100k ? 8 : 0) + (save.fontColorChallengeCompleted?.[9] ? 10 : 0);
+  upgrades["wave:skillPower"] = Math.floor(Number(plain(save.wavePerkSkillPower)) || 0);
+  const boosts = Object.fromEntries(Object.keys(AUTOMATIONS).map((group) => [group, boostsFor(save, group)]));
+  const damage = damageFor(save);
+  Object.assign(boosts.damage.levels, damage.levels);
+  boosts.damage.rows.unshift(...damage.rows);
+  const spellKeys = ["spell:skillPowerFlat", "spell:skillPowerPct"];
+  boosts.skillPower = {
+    levels: Object.fromEntries(spellKeys.map((key) => [key, damage.levels[key]])),
+    rows: [["Skill Power spell", `+${damage.levels["spell:skillPowerFlat"]}, ×${Number((10 ** damage.levels["spell:skillPowerPct"]).toFixed(2))}`],
+      ["Account bonuses (challenges, icons)", `+${upgrades["account:skillPower"]}`],
+      ["Wave perks: skill power picks", `${upgrades["wave:skillPower"]}`]],
+  };
+  return { heroes, upgrades, lineups, maps, boosts, mapSlots: 5 };
 }
 
 export async function readSave(file) {
   return profileFromSave(await decodeSave(await file.arrayBuffer()));
 }
 
+// What a set of attribute presets is for. name: how players label presets and layouts; stat: the attributes
+// that serve it, for heroes with no preset named after it.
+export const PRESET_GOALS = {
+  gold: { label: "Gold", name: /gold/i, stat: /gold/i },
+  exp: { label: "EXP", name: /exp/i, stat: /exp/i },
+  energy: { label: "Energy", name: /energy/i, stat: /energy/i },
+  damage: { label: "Damage", name: /dps|damage/i, stat: /damage|crit/i },
+};
+
+export const goalOfName = (name) => Object.keys(PRESET_GOALS).find((key) => PRESET_GOALS[key].name.test(name ?? "")) ?? "";
+
+// The preset (1-3, or 0 for what is in use) that best serves a goal: one named after it, else the one with the
+// most points in it. fallback is kept when nothing is better, or when there is no goal.
+export function presetFor(record, goal, fallback = 0) {
+  const wanted = PRESET_GOALS[goal];
+  if (!record || !wanted) return fallback;
+  const named = [1, 2, 3].filter((preset) => wanted.name.test(record.presetNames[preset - 1]));
+  if (named.length) {
+    // "DPS" itself wins over "WeeklyDPS" and the like.
+    return named.find((preset) => wanted.name.exec(record.presetNames[preset - 1])[0].length === record.presetNames[preset - 1].length) ?? named[0];
+  }
+  const points = (preset) => Object.entries(record.attributes[preset]).reduce((sum, [key, level]) => sum + (wanted.stat.test(key) ? level : 0), 0);
+  return [1, 2, 3].reduce((best, preset) => (points(preset) > points(best) ? preset : best), fallback);
+}
+
+// A hero's levels with one preset's attributes swapped in; ascension and mastery stay as they were.
+export function withPreset(record, levels, preset) {
+  const kept = Object.entries(levels ?? {}).filter(([key]) => !key.startsWith("attribute:"));
+  return { ...record.ascension, ...Object.fromEntries(kept), ...record.attributes[preset] };
+}
+
+// Which preset a hero's attributes are: the one preferred if it matches, else any that does, else null.
+export function matchingPreset(record, levels, preferred) {
+  const same = (preset) => {
+    const attributes = Object.entries(levels ?? {}).filter(([key, level]) => key.startsWith("attribute:") && level > 0);
+    const saved = record.attributes[preset];
+    return attributes.length === Object.keys(saved).length && attributes.every(([key, level]) => saved[key] === level);
+  };
+  return [preferred, 1, 2, 3, 0].find((preset) => preset !== undefined && record.attributes[preset] && same(preset)) ?? null;
+}
+
 // Turns an imported lineup into simulator slots and hero levels. level: overrides each hero's saved level.
-export function loadLineup(profile, lineup, level, heroesById) {
+export function loadLineup(profile, lineup, level, heroesById, goal = "") {
   const heroLevels = {};
+  const presets = {};
   const slots = lineup.slots.map((slot) => {
     const record = profile.heroes[slot.heroId];
     // Copies share one set of attributes; the first copy's preset decides it.
-    heroLevels[slot.heroId] ??= { ...record?.attributes[slot.preset], ...record?.ascension };
+    const preset = (presets[slot.heroId] ??= presetFor(record, goal, slot.preset));
+    heroLevels[slot.heroId] ??= { ...record?.attributes[preset], ...record?.ascension };
     const reached = heroesById[slot.heroId].milestones.filter((milestone) => milestone.requirement <= (level || slot.level)).length;
-    return { heroId: slot.heroId, rank: String(record?.rank ?? 0), milestones: reached, style: slot.style, perk: slot.perk, perkLevel: slot.perkLevel, preset: slot.preset };
+    return { heroId: slot.heroId, rank: String(record?.rank ?? 0), milestones: reached, style: slot.style, perk: slot.perk, perkLevel: slot.perkLevel, preset };
   });
   return { slots, heroLevels };
 }
 
 // Every hero's own levels as the save has them in use now, so heroes outside a lineup are filled in too.
-export function allHeroLevels(profile) {
-  return Object.fromEntries(Object.entries(profile.heroes).map(([heroId, record]) => [heroId, { ...record.attributes[0], ...record.ascension }]));
+export function allHeroLevels(profile, goal = "") {
+  return Object.fromEntries(Object.entries(profile.heroes).map(([heroId, record]) => [heroId, { ...record.attributes[presetFor(record, goal)], ...record.ascension }]));
 }
 
 // Brings a saved layout's ranks, attributes and ascension up to date. Its heroes, milestones, styles and

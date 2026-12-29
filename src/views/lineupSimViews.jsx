@@ -3,7 +3,7 @@ import heroesData from "../data/heroes.json";
 import mapsData from "../data/maps.json";
 import { COMBAT_STYLES, MAX_COPIES, MAX_HEROES, PLACEMENT_PERKS, SKILL_HEROES, perkId, simulateLineup } from "../lib/lineupSim";
 import { SaveInstructions } from "./saveInstructions";
-import { allHeroLevels, loadLineup, readSave, refreshLayout } from "../lib/saveImport";
+import { PRESET_GOALS, allHeroLevels, goalOfName, loadLineup, matchingPreset, presetFor, readSave, refreshLayout, withPreset } from "../lib/saveImport";
 import { HERO_UPGRADES, UPGRADES, UPGRADE_CATEGORIES, maxAll, maxLevelOf } from "../lib/lineupUpgrades";
 
 const STORAGE_KEY = "lineupSimulator";
@@ -27,7 +27,7 @@ const STAT_GROUPS = [
     ...tierRows([["crit", "Crit Chance", "Crit Damage"], ...tierNames("Crit", "Damage")]),
     ["skillPower", "Skill Power", "number"],
   ] },
-  { key: "gold", label: "Gold", color: "#ffd700", total: "Gold per kill (multiplier)", boss: "boss gold per kill", skills: skillRows("Hunter", "Rogue"), rows: [["bonus", "Kill Gold", "bonus"], ["bossBonus", "Boss Gold", "bonus"], ...tierRows(tierNames("Gold", "Amount"))] },
+  { key: "gold", label: "Gold", color: "#ffd700", total: "Gold per kill (multiplier)", boss: "boss gold per kill", skills: skillRows("Hunter", "Rogue"), rows: [["spellChance", "Rags to Riches reset chance", "chance"], ["spellUptime", "Rags to Riches uptime", "chance"], ["spellBoost", "Rags to Riches average boost", "multiplier"], ["bonus", "Kill Gold", "bonus"], ["bossBonus", "Boss Gold", "bonus"], ...tierRows(tierNames("Gold", "Amount"))] },
   { key: "exp", label: "EXP", color: "#19afff", total: "EXP per boss kill", amounts: true, bossOnly: true, skills: skillRows("Archer", "Ballista"), rows: [["shareChance", "Veteran EXP share to heroes in range", "chance"], ["spellChance", "Trainee reset chance", "chance"], ["spellUptime", "Trainee uptime", "chance"], ["spellBoost", "Trainee average boost", "multiplier"], ["flat", "Base EXP", "number"], ["bonus", "EXP", "bonus"], ["bossBonus", "Boss EXP", "bonus"], ...tierRows(tierNames("EXP", "Amount"))] },
   { key: "energy", label: "Energy", color: "#00ff00", total: "Energy income", amounts: true, skills: [["tag", "Arbalest tag", "gain"], ["aura", "Captain aura", "gain"], ["perKill", "Energy per tagged kill", "gain"]], rows: [["flat", "Base Energy", "number"], ["bonus", "Energy Income", "bonus"], ...tierRows(tierNames("Energy", "Amount"))] },
 ];
@@ -79,7 +79,7 @@ export const logFormatter = (fmt) => (logValue) => {
 export function sendToSimulator(found) {
   const state = loadSaved();
   localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    ...state, slots: sortedFor(found.slots, found.slots[found.attackerIndex]), attacker: 0,
+    ...state, loaded: "", goal: found.goal ?? state.goal, slots: sortedFor(found.slots, found.slots[found.attackerIndex]), attacker: 0,
     heroLevels: { ...state.heroLevels, ...found.heroLevels }, upgrades: { ...found.upgrades, ...found.mapPerks },
   }));
 }
@@ -154,8 +154,8 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
   const toggleGroup = (key) => save({ hidden: hidden.includes(key) ? hidden.filter((entry) => entry !== key) : [...hidden, key] });
 
   const [profile, setProfile] = useState(loadProfile);
-  const [presetLevel, setPresetLevel] = useState(() => String(savedLevel(loadProfile()) || DEFAULT_MILESTONE_LEVEL));
-  const [loaded, setLoaded] = useState("");
+  const [presetLevel, setPresetLevel] = useState(() => String(loadSaved().level || savedLevel(loadProfile()) || DEFAULT_MILESTONE_LEVEL));
+  const loaded = state.loaded ?? "";
   const [importError, setImportError] = useState("");
 
   function save(patch) {
@@ -170,9 +170,22 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
   const loadFromSave = (source, id, level) => {
     const lineup = source.lineups.find((entry) => entry.id === id);
     if (!lineup) return;
-    const next = loadLineup(source, lineup, lineup.current ? 0 : level, heroesById);
-    setLoaded(id);
-    save({ slots: sortedFor(next.slots, slots[attacker]), attacker: 0, heroLevels: { ...heroLevels, ...allHeroLevels(source), ...next.heroLevels }, layouts: layouts.map((layout) => refreshLayout(source, layout)), upgrades: { ...source.upgrades, ...lineup.mapPerks } });
+    // A lineup named for something (Gold, Exp...) uses the presets for it, whatever the heroes are set to.
+    const goal = goalOfName(lineup.current ? "" : lineup.name) || (state.goal ?? "");
+    const next = loadLineup(source, lineup, lineup.current ? 0 : level, heroesById, goal);
+    save({ goal, loaded: id, level: level || state.level, slots: sortedFor(next.slots, slots[attacker]), attacker: 0, heroLevels: { ...heroLevels, ...allHeroLevels(source, goal), ...next.heroLevels }, layouts: layouts.map((layout) => refreshLayout(source, layout)), upgrades: { ...source.upgrades, ...lineup.mapPerks } });
+  };
+  // Importing over a lineup brings ranks, attributes, ascension and upgrades up to date, and leaves what was
+  // chosen alone: heroes, milestones, styles, perks, presets, attacker and map perks.
+  const refreshFromSave = (source) => {
+    const refreshed = refreshLayout(source, { slots, heroLevels });
+    const mapChoices = Object.fromEntries(Object.entries(upgrades).filter(([key]) => key.startsWith("map:")));
+    save({
+      slots: refreshed.slots,
+      heroLevels: { ...heroLevels, ...allHeroLevels(source, state.goal ?? ""), ...refreshed.heroLevels },
+      layouts: layouts.map((layout) => refreshLayout(source, layout)),
+      upgrades: { ...source.upgrades, ...mapChoices },
+    });
   };
   const importFile = async (event) => {
     const file = event.target.files?.[0];
@@ -182,9 +195,12 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
       const next = await readSave(file);
       localStorage.setItem(SAVE_KEY, JSON.stringify(next));
       setProfile(next);
-      setPresetLevel(String(savedLevel(next) || DEFAULT_MILESTONE_LEVEL));
       setImportError("");
-      loadFromSave(next, "current", 0);
+      if (slots.length) refreshFromSave(next);
+      else {
+        setPresetLevel(String(state.level || savedLevel(next) || DEFAULT_MILESTONE_LEVEL));
+        loadFromSave(next, "current", 0);
+      }
     } catch (error) {
       setImportError(error.message);
     }
@@ -192,10 +208,35 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
   const forgetSave = () => {
     localStorage.removeItem(SAVE_KEY);
     setProfile(null);
-    setLoaded("");
+    save({ loaded: "" });
   };
 
-  const addSlot = (slot) => { if (slots.length < MAX_HEROES) save({ slots: [...slots, slot] }); };
+  const addSlot = (slot) => {
+    if (slots.length >= MAX_HEROES) return;
+    const record = profile?.heroes[slot.heroId];
+    // The first copy of a hero takes the preset for what the lineup is for; more copies share it.
+    if (!record || copies(slot.heroId)) {
+      save({ slots: [...slots, { ...slot, preset: slot.preset ?? slots.find((entry) => entry.heroId === slot.heroId)?.preset }] });
+      return;
+    }
+    const preset = presetFor(record, state.goal, matchingPreset(record, heroLevels[slot.heroId]) ?? 0);
+    save({ slots: [...slots, { ...slot, preset }], heroLevels: { ...heroLevels, [slot.heroId]: withPreset(record, heroLevels[slot.heroId], preset) } });
+  };
+  // Attribute presets are per hero, so every copy changes with it.
+  const usePreset = (heroId, preset) => save({
+    slots: slots.map((slot) => (slot.heroId === heroId ? { ...slot, preset } : slot)),
+    heroLevels: { ...heroLevels, [heroId]: withPreset(profile.heroes[heroId], heroLevels[heroId], preset) },
+  });
+  const useGoal = (goal) => {
+    const nextLevels = { ...heroLevels };
+    const chosen = {};
+    for (const [heroId, record] of Object.entries(profile.heroes)) {
+      const saved = profile.lineups.find((entry) => entry.id === loaded)?.slots.find((slot) => slot.heroId === heroId);
+      chosen[heroId] = presetFor(record, goal, saved?.preset ?? 0);
+      nextLevels[heroId] = withPreset(record, heroLevels[heroId], chosen[heroId]);
+    }
+    save({ goal, heroLevels: nextLevels, slots: slots.map((slot) => ({ ...slot, preset: chosen[slot.heroId] ?? slot.preset })) });
+  };
 
   // Saved layouts have their attacker first.
   const simulate = (lineup, own = heroLevels, index = 0, mapPerks) => simulateLineup(toLineup(lineup), heroesById,
@@ -258,7 +299,7 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Lineup Simulator</div>
+        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Simulator</div>
         <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Compare what your heroes' milestones, synergies, combat styles and placement perks give you. Up to {MAX_HEROES} heroes, {MAX_COPIES} copies of each.</div>
       </div>
 
@@ -280,7 +321,13 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
               ))}
             </select>
             <label style={{ fontSize: 12, color: colors.muted }}>Hero level for presets{" "}
-              <input type="number" min={1} value={presetLevel} onChange={(event) => { setPresetLevel(event.target.value); if (loaded && loaded !== "current") loadFromSave(profile, loaded, Number(event.target.value)); }} style={{ ...input, width: 90 }} />
+              <input type="number" min={1} value={presetLevel} onChange={(event) => { setPresetLevel(event.target.value); if (loaded && loaded !== "current") loadFromSave(profile, loaded, Number(event.target.value)); else save({ level: Number(event.target.value) || undefined }); }} style={{ ...input, width: 90 }} />
+            </label>
+            <label style={{ fontSize: 12, color: colors.muted }}>Attribute presets{" "}
+              <select value={state.goal ?? ""} onChange={(event) => useGoal(event.target.value)} style={input}>
+                <option value="">As saved</option>
+                {Object.entries(PRESET_GOALS).map(([key, goal]) => <option key={key} value={key}>{goal.label}</option>)}
+              </select>
             </label>
             <button type="button" style={{ ...button, marginLeft: "auto" }} onClick={forgetSave}>Forget save</button>
           </>
@@ -320,6 +367,14 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
         </div>
       ) : null}
 
+      {slots.length ? (
+        <div style={{ ...panel, padding: "8px 10px", marginBottom: 8, fontSize: 14 }}>
+          <strong>Map perks counted:</strong>{" "}
+          {UPGRADES.filter((upgrade) => upgrade.key.startsWith("map:") && upgrades[upgrade.key]).map((upgrade) => `${upgrade.name}: ${upgrades[upgrade.key]}`).join(" · ")
+            || "none. Load a lineup from your save, or set them under Account upgrades."}
+        </div>
+      ) : null}
+
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(2, 1fr)", gap: 8 }}>
         {slots.map((slot, index) => {
           const hero = heroesById[slot.heroId];
@@ -329,6 +384,8 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
           const perk = PLACEMENT_PERKS[perkId(slot.perk)];
           const skill = SKILL_HEROES[slot.heroId];
           const skillGroup = skill ? STAT_GROUPS.find((group) => group.key === skill.group) : null;
+          const record = profile?.heroes[slot.heroId];
+          const preset = record ? matchingPreset(record, heroLevels[slot.heroId], slot.preset || undefined) : null;
           return (
             <div key={`${slot.heroId}-${slots.slice(0, index).filter((entry) => entry.heroId === slot.heroId).length}`} style={{ ...panel, padding: 10, display: "grid", gap: 8, ...(skill ? { border: `2px solid ${skillGroup.color}`, background: `${skillGroup.color}14` } : {}) }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -357,6 +414,13 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
                   <option value="">No placement perk</option>
                   {Object.entries(PLACEMENT_PERKS).map(([key, entry]) => <option key={key} value={key}>{entry.name}</option>)}
                 </select>
+                {record ? (
+                  <select aria-label={`${hero.name} attribute preset`} value={preset ?? "custom"} onChange={(event) => usePreset(slot.heroId, Number(event.target.value))} style={input}>
+                    {preset === null ? <option value="custom" disabled>Attributes: custom</option> : null}
+                    {preset === 0 ? <option value={0}>Attributes: in use now</option> : null}
+                    {record.presetNames.map((name, i) => <option key={i} value={i + 1}>Attributes: {name}</option>)}
+                  </select>
+                ) : null}
                 {perk ? (
                   <label style={{ fontSize: 12, color: colors.muted }}>Lv{" "}
                     <input type="number" min={1} max={perk.maxLevel} value={slot.perkLevel ?? perk.maxLevel} onChange={(event) => updateSlot(index, { perkLevel: event.target.value === "" ? "" : Math.min(perk.maxLevel, Math.max(0, Number(event.target.value))) })} style={{ ...input, width: 60 }} />

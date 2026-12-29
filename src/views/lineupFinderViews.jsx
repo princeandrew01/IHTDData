@@ -1,15 +1,42 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import heroesData from "../data/heroes.json";
 import mapsData from "../data/maps.json";
+import { UPGRADES } from "../lib/lineupUpgrades";
 import { COMBAT_STYLES, PLACEMENT_PERKS, simulateLineup } from "../lib/lineupSim";
-import { loadLineup, readSave } from "../lib/saveImport";
+import { TARGETS, boostLevels } from "../lib/lineupSearch";
+import { DEFAULT_STACKS } from "../lib/lineupDamage";
+import { mapPerkNames } from "../lib/saveImport";
+import { readSave } from "../lib/saveImport";
 import { SaveInstructions } from "./saveInstructions";
 import SearchWorker from "../lib/lineupSearch.worker.js?worker";
 import { logFormatter, sendToSimulator } from "./lineupSimViews";
 
 const SEARCH_SECONDS = 120;
 const ALL_MAPS = -1;
-const mapName = (number) => `${mapsData.maps[number].name}${number === 6 ? " (Exp Day)" : ""}`;
+// What a finder page looks for. goal: the simulator's result group.
+const FINDERS = {
+  exp: { title: "EXP Finder", noun: "EXP", measure: "EXP per boss kill", day: "Exp Day", levelling: true,
+    about: "Finds the lineup from your heroes with the most EXP per boss kill, with or without a hero to level." },
+  gold: { title: "Gold Finder", noun: "gold", measure: "boss gold multiplier", day: "Gold Day", levelling: false,
+    about: "Finds the lineup from your heroes with the biggest gold multiplier on a boss kill, with every tag, aura and fully stacked mastery." },
+  skillPower: { title: "Skill Power Finder", noun: "skill power", measure: "skill power", day: "Skill Day", levelling: false,
+    about: "Finds the lineup that gives one hero the most Skill Power. Pick the hero and how many copies must be on the field; their copies are highlighted." },
+  damage: { title: "Damage Finder", noun: "damage", measure: "biggest single hit", day: "Damage Day", levelling: false,
+    about: "Finds the lineup from your heroes with the biggest single hit: every skill, aura and enemy debuff active, landing the highest crit. The highlighted hero is the one hitting." },
+  waveEnergy: { title: "Wave Energy Finder", noun: "energy", measure: "max energy from one wave", day: "Energy Day", levelling: false,
+    about: "Finds the lineup from your heroes with the biggest energy drop from one wave: the payout with every crit level landing, plus one kill with the Arbalest's tag and the Captain's aura." },
+  mageEnergy: { title: "Power Mage Finder", noun: "energy", measure: "max energy from one Power Mage", day: "Energy Day", levelling: false,
+    about: "Finds the lineup from your heroes with the biggest energy drop from one golden Power Mage." },
+};
+// Workers to run, from the processor's thread count.
+const CPU_MODES = {
+  low: { label: "Low", workers: () => 1 },
+  normal: { label: "Normal", workers: (cores) => Math.max(1, Math.min(4, Math.floor(cores / 4))) },
+  high: { label: "High", workers: (cores) => Math.max(1, Math.min(8, cores - 1)) },
+};
+// A search ends early once this many in a row found nothing better, on every map searched.
+const SETTLED_AFTER = { one: 6, all: 2 };
+const mapName = (number, finder) => `${mapsData.maps[number].name}${number === 6 ? ` (${finder.day})` : ""}`;
 const heroes = [...heroesData.heroes].sort((a, b) => a.name.localeCompare(b.name));
 const heroesById = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero]));
 const styleNames = Object.fromEntries(COMBAT_STYLES.map((style) => [style.id, style.name]));
@@ -24,31 +51,72 @@ function loadProfile() {
     return null;
   }
 }
-// The last result, kept while moving between pages.
-let lastRun = null;
+// The last result of each finder, kept while moving between pages.
+const lastRuns = {};
 
-// The most EXP per boss kill the heroes on the map now give, whoever of them attacks.
-function onMapNow(profile) {
-  const lineup = profile?.lineups.find((entry) => entry.current);
-  if (!lineup?.slots.length) return null;
-  const { slots, heroLevels } = loadLineup(profile, lineup, 0, heroesById);
-  const placed = slots.map((slot) => ({ ...slot, rank: Number(slot.rank) }));
-  const results = placed.map((_, attacker) => simulateLineup(placed, heroesById, { ...profile.upgrades, ...lineup.mapPerks }, attacker, heroLevels));
-  return results.reduce((best, result) => (result.exp.boss > best.exp.boss ? result : best));
+
+// What a result counts on besides the heroes: map perks, automation and the ad.
+function Counted({ best, goal, profile, finder, colors }) {
+  const names = mapPerkNames(best.map);
+  const perks = (best.usedPerks ?? []).map((key) => {
+    const name = names.find((perk) => perk.key === key)?.name ?? UPGRADES.find((upgrade) => upgrade.key === key)?.name ?? key;
+    return [name, `+${best.mapPerks[key]}${key === "map:energyIncome" ? "" : "%"}`];
+  });
+  const boosts = profile.boosts?.[TARGETS[goal].boost];
+  const mageAuto = goal === "mageEnergy" ? boosts?.levels["boost:mageAuto"] : undefined;
+  const sections = [
+    [names.length ? "Map perks to equip" : `${finder.day} bonuses`, perks.length ? perks : [["None change this figure", ""]]],
+    ["Automation and ad (at their most)", [...(boosts?.rows ?? []), ...(mageAuto ? [["Automation Power Mages", `×${mageAuto.toFixed(2)}`]] : [])]],
+  ];
+  const cell = { padding: "6px 10px", borderBottom: `1px solid ${colors.border}`, fontSize: 14 };
+  return (
+    <div style={{ flex: "1 1 300px", minWidth: 0 }}>
+      {sections.map(([title, rows]) => (
+        <table key={title} style={{ width: "100%", borderCollapse: "collapse", marginBottom: 14 }}>
+          <thead><tr><th colSpan={2} style={{ ...cell, textAlign: "left", color: colors.accent }}>{title}</th></tr></thead>
+          <tbody>
+            {rows.map(([name, figure]) => (
+              <tr key={name}>
+                <td style={cell}>{name}</td>
+                <td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{figure}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  );
 }
 
-export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
+const optionsKey = (goal) => `lineupFinderOptions:${goal}`;
+function loadOptions(goal) {
+  try {
+    return JSON.parse(localStorage.getItem(optionsKey(goal))) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobile, onNavigate }) {
+  const finder = FINDERS[goal];
+  const lastRun = lastRuns[goal];
+  const [cpu, setCpu] = useState(() => (CPU_MODES[localStorage.getItem("lineupFinderCpu")] ? localStorage.getItem("lineupFinderCpu") : "normal"));
   const [profile, setProfile] = useState(loadProfile);
   const [importError, setImportError] = useState("");
-  const [map, setMap] = useState(() => lastRun?.map ?? profile?.lineups[0]?.map ?? 1);
+  // What was chosen last time, kept through imports and page reloads.
+  const [options] = useState(() => lastRun ?? loadOptions(goal));
+  const [map, setMap] = useState(() => options.map ?? profile?.lineups[0]?.map ?? 1);
   // Which map's lineup is shown after comparing; null shows the best one.
   const [shown, setShown] = useState(null);
-  const [level, setLevel] = useState(lastRun?.level ?? 20000);
-  const [leveling, setLeveling] = useState(lastRun?.leveling ?? "");
-  const [fresh, setFresh] = useState(lastRun?.fresh ?? false);
+  const [level, setLevel] = useState(options.level ?? 20000);
+  const [leveling, setLeveling] = useState(options.leveling ?? "");
+  const [fresh, setFresh] = useState(options.fresh ?? false);
+  const [stacks, setStacks] = useState(options.stacks ?? DEFAULT_STACKS);
+  const [hero, setHero] = useState(options.hero ?? "archer");
+  const [copies, setCopies] = useState(options.copies ?? 1);
   // Blank means the save's rank, or 0 for a hero that has just ascended.
-  const [rankInput, setRankInput] = useState(lastRun?.rankInput ?? "");
-  const levellingHero = !!leveling && leveling !== "empty";
+  const [rankInput, setRankInput] = useState(options.rankInput ?? "");
+  const levellingHero = finder.levelling && !!leveling && leveling !== "empty";
   const defaultRank = levellingHero && !fresh ? profile?.heroes[leveling]?.rank ?? 0 : 0;
   const heroRank = rankInput === "" ? defaultRank : Math.max(0, Number.parseInt(rankInput, 10) || 0);
   // null: attacker first, then by hero name.
@@ -69,10 +137,18 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
     clearInterval(timer.current);
   }, []);
 
-  useEffect(() => { if (Object.keys(run.bests).length) lastRun = run; }, [run]);
-  const current = useMemo(() => onMapNow(profile), [profile]);
+  useEffect(() => { if (Object.keys(run.bests).length) lastRuns[goal] = run; }, [run, goal]);
+  // Stop once it has stopped finding anything better, to spare the processor.
+  useEffect(() => {
+    if (!run.running || !run.maps) return;
+    const needed = run.maps.length > 1 ? SETTLED_AFTER.all : SETTLED_AFTER.one;
+    if (run.maps.every((number) => (run.since[number] ?? 0) >= needed)) stop();
+  }, [run]);
   const value = logFormatter(fmt);
 
+  useEffect(() => {
+    localStorage.setItem(optionsKey(goal), JSON.stringify({ map, level, leveling, fresh, rankInput, stacks, hero, copies }));
+  }, [goal, map, level, leveling, fresh, rankInput, stacks, hero, copies]);
   const importFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -81,10 +157,9 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
       const next = await readSave(file);
       localStorage.setItem(SAVE_KEY, JSON.stringify(next));
       stop();
-      lastRun = null;
+      delete lastRuns[goal];
       setRun({ running: false, seconds: 0, searches: 0, bests: {} });
       setProfile(next);
-      setMap(next.lineups[0]?.map ?? 1);
       setImportError("");
     } catch (error) {
       setImportError(error.message);
@@ -94,20 +169,24 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
   const start = () => {
     stop();
     const started = Date.now();
-    setRun({ running: true, seconds: 0, searches: 0, bests: {}, map, level, leveling, fresh, rankInput });
     setShown(null);
     const maps = map === ALL_MAPS ? mapsData.maps.map((_, number) => number) : [map];
-    const count = Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 1));
+    setRun({ running: true, seconds: 0, searches: 0, bests: {}, since: {}, maps, map, level, leveling, fresh, rankInput, stacks, hero, copies });
+    const count = CPU_MODES[cpu].workers(navigator.hardwareConcurrency || 4);
     workers.current = Array.from({ length: count }, (_, index) => {
       const worker = new SearchWorker();
       const fail = (error) => { stop(); setRun((state) => ({ ...state, error })); };
-      worker.onmessage = ({ data }) => (data.error ? fail(data.error) : setRun((state) => ({
-        ...state, searches: state.searches + 1,
-        bests: !state.bests[data.map] || data.score > state.bests[data.map].score ? { ...state.bests, [data.map]: data } : state.bests,
-      })));
+      worker.onmessage = ({ data }) => (data.error ? fail(data.error) : setRun((state) => {
+        const better = !state.bests[data.map] || data.score > state.bests[data.map].score + 1e-6;
+        return {
+          ...state, searches: state.searches + 1,
+          since: { ...state.since, [data.map]: better ? 0 : (state.since[data.map] ?? 0) + 1 },
+          bests: better ? { ...state.bests, [data.map]: data } : state.bests,
+        };
+      }));
       // No message means the browser never got the search started.
       worker.onerror = (event) => fail(event.message || "The search could not start. Refresh the page (Ctrl + F5) and try again, or try an up to date Chrome, Edge or Firefox.");
-      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, leveling, fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined });
+      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, goal, leveling: finder.levelling ? leveling : "", fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined, stacks: goal === "damage" ? stacks : undefined, hero, copies });
       return worker;
     });
     timer.current = setInterval(() => {
@@ -126,8 +205,8 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
   const best = run.bests[shown] ?? ranked[0] ?? null;
   const heroName = (member) => (member.heroId ? heroesById[member.heroId].name : "Leave free");
   const columns = [
-    { key: "perk", label: "Spot perk", of: (member) => PLACEMENT_PERKS[member.perk]?.name ?? "-" },
     { key: "hero", label: "Hero", of: heroName },
+    { key: "perk", label: "Spot perk", of:  (member) => PLACEMENT_PERKS[member.perk]?.name ?? "-" },
     { key: "style", label: "Combat style", of: (member) => (member.heroId ? styleNames[member.style] : "-") },
     ...(isMobile ? [] : [
       { key: "sp", label: "SP", of: (member) => member.skillPower ?? "-", number: (member) => member.skillPower ?? -1 },
@@ -135,9 +214,11 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
   ];
   // Ties go by hero name, then spot.
   const byHero = (a, b) => heroName(a).localeCompare(heroName(b)) || a.spot - b.spot;
+  // The rows picked out: the attacker, or every copy of the hero whose skill power was searched for.
+  const marked = (member) => (best.target ? member.heroId === best.target : member.spot === best.attackerSpot);
   const sorted = (team) => {
     const column = columns.find((entry) => entry.key === sort?.key);
-    if (!column) return [...team].sort((a, b) => (b.spot === best.attackerSpot) - (a.spot === best.attackerSpot) || byHero(a, b));
+    if (!column) return [...team].sort((a, b) => marked(b) - marked(a) || byHero(a, b));
     const read = column.number ?? column.of;
     return [...team].sort((a, b) => {
       const [first, second] = [read(a), read(b)];
@@ -146,13 +227,12 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
     });
   };
   const sortBy = (key) => setSort(sort?.key === key ? { key, direction: -sort.direction } : { key, direction: 1 });
-  const times = (difference) => (difference >= 0 ? `×${value(difference)} more` : `×${value(-difference)} less`);
 
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
-        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>Lineup EXP Finder</div>
-        <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Finds the lineup from your heroes with the most EXP per boss kill, with or without a hero to level.</div>
+        <div style={{ fontSize: 22, fontWeight: 900, color: colors.accent, letterSpacing: "0.04em", textTransform: "uppercase" }}>{finder.title}</div>
+        <div style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>{finder.about}</div>
       </div>
       <SaveInstructions colors={colors} panel={panel} open={!profile} />
       <div style={{ ...panel, padding: 10, marginBottom: 12, display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -164,7 +244,7 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
         {importError ? <span role="alert" style={{ fontSize: 12, color: "#ff7070" }}>{importError}</span> : null}
       </div>
         <div style={{ ...panel, padding: 12, display: "grid", gap: 10 }}>
-          {!profile?.maps?.[0]?.expPerks ? (
+          {!profile?.boosts?.exp?.rows || !profile?.maps?.[0]?.[TARGETS[goal].perks] ? (
             <div style={muted}>{profile ? "Re-import your save to use the search." : "Import your save first: the search uses your heroes, upgrades and spot perks."}</div>
           ) : (
             <>
@@ -172,7 +252,7 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                 <label style={muted}>Map{" "}
                   <select value={map} disabled={run.running} onChange={(event) => setMap(Number(event.target.value))} style={input}>
                     <option value={ALL_MAPS}>Compare all maps</option>
-                    {mapsData.maps.map((entry, number) => <option key={entry.id} value={number}>{mapName(number)}</option>)}
+                    {mapsData.maps.map((entry, number) => <option key={entry.id} value={number}>{mapName(number, finder)}</option>)}
                   </select>
                 </label>
                 <label style={muted}>Milestones up to{" "}
@@ -180,13 +260,18 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                     {LEVELS.map((entry) => <option key={entry} value={entry}>Lv {entry.toLocaleString()}</option>)}
                   </select>
                 </label>
-                <label style={muted}>Levelling a hero{" "}
+                <label style={muted}>CPU use{" "}
+                  <select value={cpu} disabled={run.running} onChange={(event) => { setCpu(event.target.value); localStorage.setItem("lineupFinderCpu", event.target.value); }} style={input}>
+                    {Object.entries(CPU_MODES).map(([key, mode]) => <option key={key} value={key}>{mode.label}</option>)}
+                  </select>
+                </label>
+                {finder.levelling ? <label style={muted}>Levelling a hero{" "}
                   <select value={leveling} disabled={run.running} onChange={(event) => { setLeveling(event.target.value); setRankInput(""); }} style={input}>
                     <option value="">No, use all 10 spots</option>
                     <option value="empty">Yes, leave a spot free</option>
                     {heroes.filter((hero) => profile.heroes[hero.id]?.rank > 0).map((hero) => <option key={hero.id} value={hero.id}>Yes: {hero.name}</option>)}
                   </select>
-                </label>
+                </label> : null}
                 {levellingHero ? (
                   <>
                     <label style={muted}>Its rank now{" "}
@@ -198,54 +283,73 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                     </label>
                   </>
                 ) : null}
+                {goal === "skillPower" ? (
+                  <>
+                    <label style={muted}>Hero{" "}
+                      <select value={hero} disabled={run.running} onChange={(event) => setHero(event.target.value)} style={input}>
+                        {heroes.filter((entry) => profile.heroes[entry.id]?.rank > 0).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                      </select>
+                    </label>
+                    <label style={muted}>Copies on the field{" "}
+                      <select value={copies} disabled={run.running} onChange={(event) => setCopies(Number(event.target.value))} style={input}>
+                        {[1, 2, 3].map((number) => <option key={number} value={number}>{number}</option>)}
+                      </select>
+                    </label>
+                  </>
+                ) : null}
+                {goal === "damage" ? (
+                  <label style={muted} title="Kills stacked during a skill, for Gladiator, Peacekeeper and Assassin masteries">Kills stacked{" "}
+                    <input type="number" min={0} value={stacks} disabled={run.running} onChange={(event) => setStacks(Math.max(0, Number.parseInt(event.target.value, 10) || 0))} style={{ ...input, width: 90 }} />
+                  </label>
+                ) : null}
                 {run.running
                   ? <button type="button" style={button} onClick={stop}>Stop</button>
                   : <button type="button" style={button} onClick={start}>{best ? "Search again" : "Search"}</button>}
               </div>
-              <div style={muted}>Runs in your browser for up to {SEARCH_SECONDS / 60} minutes and keeps your processor busy. Uses your save: heroes, upgrades, spot perks, wave perks and saved attribute presets, with every EXP perk of the map equipped. Spot positions and range aren&apos;t checked, and damage isn&apos;t considered.</div>
+              <div style={muted}>Runs in your browser for up to {SEARCH_SECONDS / 60} minutes, ending sooner once it stops finding anything better. Low CPU use is slower. Uses your save: heroes, upgrades, spot perks, wave perks and saved attribute presets, with every {finder.noun} perk of the map equipped. Spot positions and range aren&apos;t checked{goal === "damage" ? "" : ", and damage isn’t considered"}.</div>
               {run.error ? <div role="alert" style={{ fontSize: 12, color: "#ff7070" }}>{run.error}</div> : null}
               {run.running ? (
                 <div>
                   <progress max={SEARCH_SECONDS} value={run.seconds} style={{ width: "100%" }} />
-                  <div style={muted}>{run.seconds}s · {run.searches} searches finished{best ? "" : " · the first results take about a minute"}</div>
+                  <div style={muted}>{run.seconds}s · {run.searches} searches finished{best ? "" : " · the first results can take a minute"}</div>
                 </div>
               ) : null}
               {ranked.length > 1 ? (
                 <div style={{ overflowX: "auto" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse" }}>
                     <thead>
-                      <tr>{["Map", "EXP per boss kill", "Compared with the best"].map((name) => <th key={name} style={{ ...cell, color: colors.muted }}>{name}</th>)}</tr>
+                      <tr>{["Map", finder.measure[0].toUpperCase() + finder.measure.slice(1), "Compared with the best"].map((name) => <th key={name} style={{ ...cell, color: colors.muted }}>{name}</th>)}</tr>
                     </thead>
                     <tbody>
                       {ranked.map((entry) => (
                         <tr key={entry.map} style={entry.map === best.map ? { background: `${colors.accent}22` } : {}}>
-                          <td style={cell}><button type="button" style={button} onClick={() => setShown(entry.map)}>{mapName(entry.map)}</button></td>
+                          <td style={cell}><button type="button" style={button} onClick={() => setShown(entry.map)}>{mapName(entry.map, finder)}</button></td>
                           <td style={{ ...cell, fontFamily: "monospace" }}>{value(entry.score)}</td>
                           <td style={cell}>{entry === ranked[0] ? "Best" : `×${value(ranked[0].score - entry.score)} less`}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  <div style={muted}>Per boss kill only: extra Trainer and boss spawns (Barren Desert) aren&apos;t counted. Pick a map to see its lineup.</div>
+                  <div style={muted}>Per boss kill only: extra spawns and Crusader&apos;s gold per hit aren&apos;t counted. Pick a map to see its lineup.</div>
                 </div>
               ) : null}
               {best ? (
                 <>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#19afff" }}>
-                    {value(best.score)} EXP per boss kill on {mapName(best.map)} at Lv {run.level.toLocaleString()}
+                    {goal === "gold" ? "×" : ""}{value(best.score)} {finder.measure}{goal === "skillPower" ? ` ${run.copies > 1 ? `across ${run.copies} copies of` : "on"} ${heroesById[run.hero].name},` : ""} on {mapName(best.map, finder)} at Lv {run.level.toLocaleString()}
                   </div>
-                  {best.team.some((member) => member.leveling || !member.heroId) ? (
+                  {goal === "exp" && best.team.some((member) => member.leveling || !member.heroId) ? (
                     <div style={{ fontSize: 12, fontWeight: 700 }}>
                       {best.team.some((member) => member.leveling) ? heroesById[best.team.find((member) => member.leveling).heroId].name : "The hero in the free spot"}
                       {" "}gets the same EXP as the attacker, {Math.round(best.shareChance ?? 0)}% of the time. Put it within Veteran&apos;s range.
                     </div>
                   ) : null}
                   <div style={muted}>
-                    {current ? `Against the heroes on your map now: ${times(best.score - current.exp.boss)} EXP, ${times(best.damage - current.damage.average)} damage. ` : ""}
-                    {best.spellUptime !== undefined ? `Trainee up ${Math.round(best.spellUptime)}% of the time. ` : ""}
+                    {best.spellUptime !== undefined ? `${goal === "exp" ? "Trainee" : "Rags to Riches"} up ${Math.round(best.spellUptime)}% of the time. ` : ""}
                     Best of {run.searches} searches.
                   </div>
-                  <div style={{ overflowX: "auto" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+                  <div style={{ flex: "2 1 460px", minWidth: 0, overflowX: "auto" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
                       <thead>
                         <tr>
@@ -260,11 +364,14 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                       </thead>
                       <tbody>
                         {sorted(best.team).map((member) => (
-                          <tr key={member.spot} style={member.spot === best.attackerSpot ? { background: `${colors.accent}22` } : {}}>
+                          <tr key={member.spot} style={marked(member) ? { background: `${colors.accent}22` } : {}}>
                             {columns.map((column) => (
                               <td key={column.key} style={column.key === "hero" ? { ...cell, fontWeight: 700 } : cell}>
+                                {column.key === "hero" && member.heroId ? (
+                                  <img src={getIconUrl(heroesById[member.heroId].heroIcon)} alt="" style={{ width: 32, height: 32, objectFit: "contain", verticalAlign: "middle", marginRight: 8 }} />
+                                ) : null}
                                 {column.of(member)}
-                                {column.key === "hero" ? `${member.spot === best.attackerSpot ? " (attacker)" : ""}${member.leveling ? " (levelling)" : ""}` : ""}
+                                {column.key === "hero" ? `${!best.target && marked(member) ? " (attacker)" : ""}${member.leveling ? " (levelling)" : ""}` : ""}
                               </td>
                             ))}
                           </tr>
@@ -272,8 +379,10 @@ export function LineupFinderView({ colors, fmt, isMobile, onNavigate }) {
                       </tbody>
                     </table>
                   </div>
+                    <Counted best={best} goal={goal} profile={profile} finder={finder} colors={colors} />
+                  </div>
                   <div>
-                    <button type="button" style={button} onClick={() => { sendToSimulator({ ...best, upgrades: profile.upgrades }); onNavigate("lineupSim"); }}>Open in Lineup Simulator</button>
+                    <button type="button" style={button} onClick={() => { sendToSimulator({ ...best, goal: TARGETS[goal].perks === "energyPerks" ? "energy" : goal, upgrades: profile.upgrades }); onNavigate("lineupSim"); }}>Open in Simulator</button>
                   </div>
                 </>
               ) : null}

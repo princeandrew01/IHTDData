@@ -105,8 +105,13 @@ function getHomeSections(colors, isAdmin) {
       group: "Experimental",
       color: "#bf80ff",
       items: [
-        { key: "lineupSim", label: "Lineup Simulator", icon: "_synergy.png", desc: "Compare hero milestones and synergies" },
-        { key: "lineupFinder", label: "Lineup EXP Finder", icon: "_synergy.png", desc: "Find your best EXP lineup from your save" },
+        { key: "lineupSim", label: "Simulator", icon: "_synergy.png", desc: "Compare hero milestones and synergies" },
+        { key: "lineupFinder", label: "EXP Finder", icon: "exp.png", desc: "Find your best EXP lineup from your save" },
+        { key: "goldFinder", label: "Gold Finder", icon: "gold.png", desc: "Find your best gold lineup from your save" },
+        { key: "damageFinder", label: "Damage Finder", icon: "_damage.png", desc: "Find your biggest hitting lineup from your save" },
+        { key: "skillPowerFinder", label: "Skill Power Finder", icon: "_skillPower2.png", desc: "Find the most Skill Power for one hero" },
+        { key: "waveEnergyFinder", label: "Wave Energy Finder", icon: "_energy.png", desc: "Find your best wave energy lineup from your save" },
+        { key: "mageEnergyFinder", label: "Power Mage Finder", icon: "energyBoss.png", desc: "Find your best Power Mage lineup from your save" },
       ],
     },
     {

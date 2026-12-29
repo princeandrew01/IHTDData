@@ -247,8 +247,13 @@ const NAV_GROUPS = [
   {
     label: "Experimental",
     items: [
-      { key: "lineupSim", label: "Lineup Simulator", menuIcon: "_synergy.png" },
-      { key: "lineupFinder", label: "Lineup EXP Finder", menuIcon: "_synergy.png" },
+      { key: "lineupSim", label: "Simulator", menuIcon: "_synergy.png" },
+      { key: "lineupFinder", label: "EXP Finder", menuIcon: "exp.png" },
+      { key: "goldFinder", label: "Gold Finder", menuIcon: "gold.png" },
+      { key: "damageFinder", label: "Damage Finder", menuIcon: "_damage.png" },
+      { key: "skillPowerFinder", label: "Skill Power Finder", menuIcon: "_skillPower2.png" },
+      { key: "waveEnergyFinder", label: "Wave Energy Finder", menuIcon: "_energy.png" },
+      { key: "mageEnergyFinder", label: "Power Mage Finder", menuIcon: "energyBoss.png" },
     ],
   },
   {
@@ -262,7 +267,7 @@ const LOCAL_ONLY_GROUPS = ["Admin"];
 const ADMIN_ROUTE_KEYS = new Set(["coordFinder"]);
 // Shown on localhost, or anywhere the address has ?experimental=1 (before any #page).
 const EXPERIMENTAL_GROUP = "Experimental";
-const EXPERIMENTAL_ROUTE_KEYS = new Set(["lineupSim", "lineupFinder"]);
+const EXPERIMENTAL_ROUTE_KEYS = new Set(["lineupSim", "lineupFinder", "goldFinder", "damageFinder", "skillPowerFinder", "waveEnergyFinder", "mageEnergyFinder"]);
 const experimentalRequested = () => new URLSearchParams(window.location.search).get("experimental") === "1";
 
 // Sections temporarily taken off the site until they work again. Empty this list to restore them.
@@ -6744,10 +6749,22 @@ export default function App() {
           {activeKey === "rankRequired" && <RankRequiredView />}
           {activeKey === "lineupFinder" && showExperimental && (
             <Suspense fallback={lazyFallback}>
-              <LineupFinderView colors={colors} fmt={fmt} isMobile={isMobile}
+              <LineupFinderView getIconUrl={getIconUrl} key="exp" colors={colors} fmt={fmt} isMobile={isMobile}
                 onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />
             </Suspense>
           )}
+          {activeKey === "goldFinder" && showExperimental && (
+            <Suspense fallback={lazyFallback}>
+              <LineupFinderView getIconUrl={getIconUrl} key="gold" goal="gold" colors={colors} fmt={fmt} isMobile={isMobile}
+                onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />
+            </Suspense>
+          )}
+          {["damage", "skillPower", "waveEnergy", "mageEnergy"].map(goal => activeKey === `${goal}Finder` && showExperimental && (
+            <Suspense key={goal} fallback={lazyFallback}>
+              <LineupFinderView getIconUrl={getIconUrl} goal={goal} colors={colors} fmt={fmt} isMobile={isMobile}
+                onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />
+            </Suspense>
+          ))}
           {activeKey === "lineupSim" && showExperimental && (
             <Suspense fallback={lazyFallback}>
               <LineupSimulatorView colors={colors} getIconUrl={getIconUrl} fmt={fmt} isMobile={isMobile} />
