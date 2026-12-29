@@ -358,13 +358,67 @@ function heroBonuses(levels, rank) {
 }
 const NO_LEVELS = {};
 
+// The milestones and synergies of the given types that reach a hero, the same ones from several copies
+// counted together. teamOnly: only the "all heroes" ones, for stats that don't belong to one hero.
+function listEntries(members, target, types, teamOnly) {
+  const entries = new Map();
+  for (const member of members) {
+    for (const [kind, bonuses] of [["milestone", member.milestones], ["synergy", member.synergies]]) {
+      for (const bonus of bonuses) {
+        if (!types.includes(bonus.type)) continue;
+        if (bonus.scope !== "global" && (teamOnly || member !== target)) continue;
+        const level = kind === "milestone" ? bonus.requirement : bonus.synergyLevel;
+        const partners = kind === "milestone" ? [] : [bonus.hero1, bonus.hero2, bonus.hero3].filter(Boolean);
+        const key = `${member.hero.id}:${kind}:${level}:${bonus.type}:${bonus.value}`;
+        const found = entries.get(key);
+        if (found) found.count += 1;
+        else entries.set(key, { from: member.hero.id, kind, level, tier: bonus.tier, partners, percent: bonus.type === "skillPowerPct", own: bonus.scope !== "global", value: bonus.value, count: 1 });
+      }
+    }
+  }
+  // In a set order, so copies with the same sources compare as equal.
+  return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([, entry]) => entry);
+}
+
+// Where one stat comes from. Multipliers are given as base-10 logs, the rest as plain numbers.
+function listStat(members, team, index, type, teamOnly) {
+  const target = members[index];
+  const from = (source) => (team[source][type] ?? 0) + (teamOnly ? 0 : target.personal[source][type] ?? 0);
+  const base = type === "critChance" && !teamOnly ? BASE_CRIT_CHANCE[target.hero.id] ?? 0 : 0;
+  return {
+    type,
+    multiplies: !ADDITIVE.test(type),
+    entries: listEntries(members, target, [type], teamOnly),
+    ...Object.fromEntries(SOURCES.map((source) => [source, from(source)])),
+    base,
+    total: SOURCES.reduce((sum, source) => sum + from(source), base),
+  };
+}
+
+// Where one hero's skill power comes from. The entries, the other flat amounts, and what multiplies the flat total.
+function listSkillPower(members, team, index, total) {
+  const target = members[index];
+  const flat = (source) => (team[source].skillPower ?? 0) + (target.personal[source].skillPower ?? 0);
+  const percent = SOURCES.reduce((sum, source) => sum + (team[source].skillPowerPct ?? 0) + (target.personal[source].skillPowerPct ?? 0), 0);
+  return {
+    entries: listEntries(members, target, ["skillPower", "skillPowerPct"], false),
+    styles: flat("style"),
+    upgrades: flat("upgrades"),
+    flat: SOURCES.reduce((sum, source) => sum + flat(source), 0),
+    multiplier: 10 ** percent,
+    perk: perkScale(target.slot, "skill_power_pct"),
+    total,
+  };
+}
+
 // slots: [{ heroId, rank, milestones, style, perk, perkLevel }] where milestones is how many the hero has reached.
 // levels: account upgrade levels by key (see lineupUpgrades). attacker: index of the slot landing the kill.
 // heroLevels: { heroId: attribute and ascension levels by key }, shared by every copy of that hero.
 // A Power Mage's energy, in wave incomes, before anything raises it.
 const POWER_MAGE_BASE = 50;
 
-export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}) {
+// explain: also give functions that list where a stat, or a slot's skill power, comes from.
+export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}, explain = false) {
   const team = emptySources();
   const members = slots
     .filter((slot) => heroesById[slot.heroId])
@@ -402,6 +456,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       .map((synergy) => ({ ...synergy, value: roundHalfUp(synergy.amount * member.synergyScale * accountScale(synergyTier(synergy.synergyLevel))) }));
     const milestones = member.hero.milestones.slice(0, member.slot.milestones)
       .map((milestone) => ({ ...milestone, value: roundHalfUp(milestone.amount * member.milestoneScale) }));
+    member.milestones = milestones;
     for (const [source, bonuses] of [["milestones", milestones], ["synergies", member.synergies]]) {
       for (const bonus of bonuses) addBonus((bonus.scope === "global" ? team : member.personal)[source], bonus.type, bonus.value);
     }
@@ -565,6 +620,12 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const baseEnergy = log(1 + teamTotal("energyIncome")) + teamTotal("energyPct");
   const result = {
     skillPowers: heroes.map((hero) => hero.skillPower),
+    ...(explain ? {
+      explain: {
+        skillPower: (index) => listSkillPower(members, team, index, skillPowers[index]),
+        stat: (index, type, teamOnly) => listStat(members, team, index, type, teamOnly),
+      },
+    } : {}),
     damage: { ...attackerStats.damage },
     gold: { ...attackerStats.gold },
     exp: { ...attackerStats.exp },

@@ -88,6 +88,130 @@ function Counted({ best, goal, profile, finder, colors }) {
   );
 }
 
+const STAT_NAMES = {
+  killExp: "Flat Rank EXP", rankExp: "Rank EXP %", bossExp: "Boss EXP", killGold: "Kill Gold", bossGold: "Boss Gold",
+  damage: "Damage", attSpeed: "Attack Speed", critChance: "Crit Chance", critDmg: "Crit Damage",
+  superCritChance: "Super Crit Chance", superCritDmg: "Super Crit Damage", ultraCritChance: "Ultra Crit Chance", ultraCritDmg: "Ultra Crit Damage",
+  critDivineChance: "Divine Crit Chance", critDivineDmg: "Divine Crit Damage",
+  energyIncome: "Energy Income", energyPct: "Energy %", powerMageEnergy: "Power Mage Energy",
+  ...Object.fromEntries(["exp", "gold", "energy"].flatMap((group) => ["Super", "Ultra", "Divine"].flatMap((tier) => [
+    [`${group}${tier}Chance`, `${tier} ${group === "exp" ? "EXP" : group[0].toUpperCase() + group.slice(1)} Chance`],
+    [`${group}${tier}Amount`, `${tier} ${group === "exp" ? "EXP" : group[0].toUpperCase() + group.slice(1)} Amount`],
+  ]))),
+};
+const nameOf = (id) => heroesById[id]?.name ?? id;
+const rounded = (value) => (Math.round(value * 100) / 100).toLocaleString();
+// A multiplier given as its base-10 log, which can be past what a normal number holds.
+const times = (log) => (log < 6 ? `×${rounded(10 ** log)}` : `×${(10 ** (log - Math.floor(log))).toFixed(2)}e${Math.floor(log)}`);
+
+// Milestones and synergies giving one stat, then the totals.
+function SourceTable({ entries, totals, unit, colors, getIconUrl }) {
+  const cell = { padding: "6px 10px", borderBottom: `1px solid ${colors.border}`, fontSize: 14, textAlign: "left" };
+  const number = { ...cell, textAlign: "right" };
+  const amount = (value, entry) => `+${value.toLocaleString()}${entry.percent ? "%" : unit}`;
+  const sorted = [...entries].sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)) || a.kind.localeCompare(b.kind) || a.level - b.level);
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead>
+          <tr>{["Hero", "Source", "Each", "Copies", "Total"].map((label, i) => <th key={label} style={{ ...(i > 1 ? number : cell), color: colors.muted }}>{label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {sorted.map((entry) => (
+            <tr key={`${entry.from}:${entry.kind}:${entry.level}:${entry.percent}:${entry.value}`}>
+              <td style={{ ...cell, fontWeight: 700 }}>
+                <img src={getIconUrl(heroesById[entry.from].heroIcon)} alt="" style={{ width: 24, height: 24, objectFit: "contain", verticalAlign: "middle", marginRight: 8 }} />
+                {nameOf(entry.from)}
+              </td>
+              <td style={cell}>
+                {entry.kind === "milestone" ? `Milestone Lv ${entry.level.toLocaleString()}` : `Synergy Tier ${entry.tier} (${entry.partners.map(nameOf).join(" + ")})`}
+                {entry.own ? " · own only" : ""}
+              </td>
+              <td style={number}>{amount(entry.value, entry)}</td>
+              <td style={number}>{entry.count}</td>
+              <td style={{ ...number, fontWeight: 700 }}>{amount(entry.value * entry.count, entry)}</td>
+            </tr>
+          ))}
+          {totals.map(([label, figure]) => (
+            <tr key={label}>
+              <td colSpan={4} style={{ ...cell, fontWeight: 700 }}>{label}</td>
+              <td style={{ ...number, fontWeight: 700 }}>{figure}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function skillTotals(sources) {
+  const flat = (kind) => sources.entries.filter((entry) => entry.kind === kind && !entry.percent).reduce((sum, entry) => sum + entry.value * entry.count, 0);
+  return [
+    ["From milestones", `+${flat("milestone")}`],
+    ["From synergies", `+${flat("synergy")}`],
+    ["From combat styles", `+${sources.styles}`],
+    ["From upgrades, attributes, spell and account bonuses", `+${sources.upgrades}`],
+    ["Flat total", sources.flat.toLocaleString()],
+    ["All Skill Power % bonuses", `×${sources.multiplier.toFixed(2)}`],
+    ...(sources.perk !== 1 ? [["Spot perk", `×${sources.perk.toFixed(2)}`]] : []),
+    ["Skill power", sources.total.toLocaleString()],
+  ];
+}
+
+// Where the chosen hero's skill power comes from, milestone by milestone and synergy by synergy.
+function SkillSources({ best, colors, getIconUrl }) {
+  return best.breakdown.map((sources, index) => (
+    <div key={index}>
+      <div style={{ fontSize: 14, fontWeight: 800, color: colors.accent, margin: "12px 0 4px" }}>
+        Where {nameOf(best.target)}&apos;s skill power comes from
+        {best.breakdown.length > 1 ? ` (${sources.copies} ${sources.copies > 1 ? "copies" : "copy"} with ${sources.total.toLocaleString()})` : sources.copies > 1 ? " (each copy)" : ""}
+      </div>
+      <SourceTable entries={sources.entries} totals={skillTotals(sources)} unit="" colors={colors} getIconUrl={getIconUrl} />
+    </div>
+  ));
+}
+
+// The same for the other finders: one section per stat, opened by clicking it.
+function StatSources({ best, colors, getIconUrl }) {
+  const summary = { cursor: "pointer", fontSize: 14, fontWeight: 700, padding: "7px 0", borderBottom: `1px solid ${colors.border}` };
+  const { stats, skills } = best.sources;
+  const figure = (stat, value) => {
+    if (stat.multiplies) return times(value);
+    return `+${rounded(value)}${stat.type.endsWith("Chance") ? "%" : ""}`;
+  };
+  return (
+    <div>
+      <div style={{ fontSize: 14, fontWeight: 800, color: colors.accent, margin: "12px 0 4px" }}>Where the figures come from (click one to open it)</div>
+      {stats.map((stat) => (
+        <details key={stat.type}>
+          <summary style={summary}>{STAT_NAMES[stat.type]}: {figure(stat, stat.total)}</summary>
+          <SourceTable
+            entries={stat.entries}
+            unit={stat.multiplies || stat.type.endsWith("Chance") ? "%" : ""}
+            totals={[
+              ["From milestones", figure(stat, stat.milestones)],
+              ["From synergies", figure(stat, stat.synergies)],
+              ["From combat styles", figure(stat, stat.style)],
+              ["From upgrades, attributes, spot perks and account bonuses", figure(stat, stat.upgrades)],
+              ...(stat.base ? [["Hero's base", figure(stat, stat.base)]] : []),
+              ["Total", figure(stat, stat.total)],
+            ]}
+            colors={colors}
+            getIconUrl={getIconUrl}
+          />
+        </details>
+      ))}
+      {skills.map((sources) => (
+        <details key={sources.heroId}>
+          <summary style={summary}>{nameOf(sources.heroId)} skill power: {sources.total.toLocaleString()}</summary>
+          <SourceTable entries={sources.entries} totals={skillTotals(sources)} unit="" colors={colors} getIconUrl={getIconUrl} />
+        </details>
+      ))}
+      <div style={{ fontSize: 13, color: colors.muted, marginTop: 6 }}>Tags, auras, hero skills, Skill Mastery and spells are added on top of these.</div>
+    </div>
+  );
+}
+
 const optionsKey = (goal) => `lineupFinderOptions:${goal}`;
 function loadOptions(goal) {
   try {
@@ -382,6 +506,8 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                     <Counted best={best} goal={goal} profile={profile} finder={finder} colors={colors} />
                   </div>
                   <div>
+                    {best.breakdown ? <SkillSources best={best} colors={colors} getIconUrl={getIconUrl} /> : null}
+                    {best.sources ? <StatSources best={best} colors={colors} getIconUrl={getIconUrl} /> : null}
                     <button type="button" style={button} onClick={() => { sendToSimulator({ ...best, goal: TARGETS[goal].perks === "energyPerks" ? "energy" : goal, upgrades: profile.upgrades }); onNavigate("lineupSim"); }}>Open in Simulator</button>
                   </div>
                 </>

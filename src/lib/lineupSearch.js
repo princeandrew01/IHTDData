@@ -25,6 +25,16 @@ export const TARGETS = {
 const heroesById = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero]));
 const STEPS = 25000;
 const SPOT_COUNT = 10;
+// What goes into each finder's figure: the stats to list, and the heroes whose skill power also counts.
+const tiers = (name, chance, amount) => ["Super", "Ultra", "Divine"].flatMap((tier) => [chance(tier), amount(tier)]);
+const BREAKDOWNS = {
+  exp: { stats: ["killExp", "rankExp", "bossExp", ...tiers("exp", (tier) => `exp${tier}Chance`, (tier) => `exp${tier}Amount`)], skills: ["archer", "ballista", "veteran"] },
+  gold: { stats: ["killGold", "bossGold", ...tiers("gold", (tier) => `gold${tier}Chance`, (tier) => `gold${tier}Amount`)], skills: ["hunter", "rogue", "sovereign"] },
+  damage: { stats: ["damage", "attSpeed", "critChance", "critDmg", "superCritChance", "superCritDmg", "ultraCritChance", "ultraCritDmg", "critDivineChance", "critDivineDmg"], skills: [] },
+  waveEnergy: { teamOnly: true, stats: ["energyIncome", "energyPct", ...tiers("energy", (tier) => `energy${tier}Chance`, (tier) => `energy${tier}Amount`)], skills: ["arbalest", "captain"] },
+  mageEnergy: { teamOnly: true, stats: ["energyIncome", "energyPct", "powerMageEnergy", ...tiers("energy", (tier) => `energy${tier}Chance`, (tier) => `energy${tier}Amount`)], skills: ["captain"] },
+};
+const MAX_SAME_PERK = 3;
 // The spot perk that pays off on whoever gets the kill, so it is worth putting under the attacker.
 const ATTACKER_PERKS = { gold: "kill_gold", exp: "rank_exp_pct", damage: "damage", skillPower: "skill_power_pct" };
 
@@ -90,22 +100,36 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     else if (state.attacker === j) state.attacker = i;
   };
 
-  // What the spot gives: the equipped perk, unless the attacker's spot is being changed to the goal's perk.
-  // For skill power it goes under every copy of the chosen hero instead.
+  // The perk on each spot. For the goal's perk it can be put under the attacker (for skill power, under every
+  // copy of the chosen hero). A map only takes so many of one perk, so past that it is moved from another spot.
   const perked = (state, spot) => (goal === "skillPower" ? state.team[spot].id === hero : spot === state.attacker);
-  const perkOn = (state, spot) => (state.rePerk && perked(state, spot) ? { perk: attackerPerk, perkLevel: attackerPerkLevel } : spots[spot]);
+  function perksFor(state) {
+    if (!state.rePerk) return spots;
+    const placed = [...spots];
+    for (let spot = 0; spot < SPOT_COUNT; spot += 1) {
+      if (!perked(state, spot) || placed[spot].perk === attackerPerk) continue;
+      if (placed.filter((entry) => entry.perk === attackerPerk).length < MAX_SAME_PERK) {
+        placed[spot] = { perk: attackerPerk, perkLevel: attackerPerkLevel };
+        continue;
+      }
+      const from = placed.findIndex((entry, other) => entry.perk === attackerPerk && !perked(state, other));
+      if (from >= 0) [placed[spot], placed[from]] = [placed[from], placed[spot]];
+    }
+    return placed;
+  }
   const valueOf = (result, slots) => target.value(result, slots, { hero, copies: wantedCopies });
   if (goal === "skillPower" && !ids.includes(hero)) throw new Error("This save doesn't have that hero ranked.");
 
   function simulate(state) {
     const placed = state.team.map((member, spot) => ({ member, spot })).filter((entry) => entry.member.id);
+    const perks = perksFor(state);
     const slots = placed.map(({ member, spot }) => ({
-      heroId: member.id, rank: rank(member.id), milestones: member.leveling ? 0 : milestones[member.id], style: member.style, ...perkOn(state, spot),
+      heroId: member.id, rank: rank(member.id), milestones: member.leveling ? 0 : milestones[member.id], style: member.style, ...perks[spot],
     }));
     const heroLevels = {};
     for (const slot of slots) heroLevels[slot.heroId] = levelsFor(slot.heroId, state.presets[slot.heroId] ?? 0);
     const attacker = Math.max(0, placed.findIndex((entry) => entry.spot === state.attacker));
-    return { placed, slots, heroLevels, attacker, result: simulateLineup(slots, heroesById, accountLevels, attacker, heroLevels) };
+    return { placed, slots, perks, heroLevels, attacker, result: simulateLineup(slots, heroesById, accountLevels, attacker, heroLevels) };
   }
   // A hero being levelled only gets EXP through Veteran's share, so those lineups must have a Veteran.
   const needsShare = goal === "exp" && !!leveling && ids.includes("veteran");
@@ -199,7 +223,7 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   }
 
   function describe({ state, score: total }) {
-    const { placed, slots, heroLevels, attacker, result } = simulate(state);
+    const { placed, slots, perks, heroLevels, attacker, result } = simulate(state);
     const valueWith = (levels) => valueOf(simulateLineup(slots, heroesById, levels, attacker, heroLevels), slots);
     // The map perks that change the figure: those whose absence would give a different one. A map only has so
     // many slots, so the ones that add least are left out when there are more.
@@ -214,7 +238,48 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
       score = valueWith(levels);
       usedPerks = useful();
     }
+    // Spot perks that change nothing are left blank. They are taken off one at a time, so that of two copies
+    // that tie, one keeps its perk.
+    let shown = slots;
+    slots.forEach((_, i) => {
+      if (!shown[i].perk) return;
+      const without = shown.map((entry, j) => (i === j ? { ...entry, perk: "", perkLevel: undefined } : entry));
+      if (Math.abs(valueOf(simulateLineup(without, heroesById, levels, attacker, heroLevels), without) - score) <= 1e-9) shown = without;
+    });
+    const skillPowers = simulateLineup(shown, heroesById, levels, attacker, heroLevels).skillPowers;
+    const counted = (spot) => {
+      const index = placed.findIndex((entry) => entry.spot === spot);
+      return index >= 0 ? shown[index].perk : "";
+    };
+    // What makes the figure up. For skill power: each copy of the hero, copies that match listed once.
+    const { explain } = simulateLineup(shown, heroesById, levels, attacker, heroLevels, true);
+    let breakdown;
+    let sources;
+    if (goal === "skillPower") {
+      const found = new Map();
+      shown.forEach((slot, i) => {
+        if (slot.heroId !== hero) return;
+        const entry = explain.skillPower(i);
+        const key = JSON.stringify(entry);
+        if (found.has(key)) found.get(key).copies += 1;
+        else found.set(key, { ...entry, copies: 1 });
+      });
+      breakdown = [...found.values()].sort((a, b) => b.total - a.total);
+    } else {
+      const { stats, skills, teamOnly } = BREAKDOWNS[goal];
+      sources = {
+        stats: stats.map((type) => explain.stat(attacker, type, !!teamOnly)).filter((stat) => stat.total !== 0),
+        // The copy with the most skill power is the one whose skill counts.
+        skills: skills.flatMap((id) => {
+          const best = shown.map((slot, i) => (slot.heroId === id ? i : -1)).filter((i) => i >= 0)
+            .sort((a, b) => skillPowers[b] - skillPowers[a])[0];
+          return best === undefined ? [] : [{ heroId: id, ...explain.skillPower(best) }];
+        }),
+      };
+    }
     return {
+      sources,
+      breakdown,
       usedPerks,
       score,
       target: goal === "skillPower" ? hero : undefined,
@@ -223,13 +288,13 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
       attackerId: slots[attacker].heroId,
       attackerIndex: attacker,
       attackerSpot: state.attacker,
-      slots: slots.map((slot) => ({ ...slot, rank: String(slot.rank), preset: state.presets[slot.heroId] ?? 0 })),
+      slots: shown.map((slot) => ({ ...slot, rank: String(slot.rank), preset: state.presets[slot.heroId] ?? 0 })),
       heroLevels,
       map,
       mapPerks,
       team: state.team.map((member, spot) => {
         const index = placed.findIndex((entry) => entry.spot === spot);
-        return { spot, heroId: member.id, style: member.style, leveling: !!member.leveling, perk: perkOn(state, spot).perk, preset: state.presets[member.id] ?? 0, skillPower: index < 0 ? null : result.skillPowers[index] };
+        return { spot, heroId: member.id, style: member.style, leveling: !!member.leveling, perk: counted(spot), preset: state.presets[member.id] ?? 0, skillPower: index < 0 ? null : skillPowers[index] };
       }),
     };
   }
