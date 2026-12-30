@@ -21,7 +21,7 @@ const skillRows = (tag, aura) => [
   ["tag", `${tag} tag`, "multiplier"], ["aura", `${aura} aura`, "multiplier"],
 ];
 // [stat key, label, format]. Every row is always listed so no crit level looks missing.
-const STAT_GROUPS = [
+export const STAT_GROUPS = [
   { key: "damage", label: "Damage", color: "#ff5c5c", total: "Damage per second (multiplier)", rows: [
     ["damage", "Damage", "bonus"], ["attSpeed", "Attack Speed", "bonus"], ["perSecond", "Attacks per second", "speed"],
     ...tierRows([["crit", "Crit Chance", "Crit Damage"], ...tierNames("Crit", "Damage")]),
@@ -74,6 +74,26 @@ export const logFormatter = (fmt) => (logValue) => {
   if (number < 1000) return number.toLocaleString(undefined, { maximumFractionDigits: 2 });
   return number < 1e6 ? Math.round(number).toLocaleString() : fmt(Math.round(number));
 };
+
+// How each kind of stat is written. value: a multiplier or amount given as its base-10 log.
+export function statFormats(value) {
+  const times = (logValue) => `×${value(logValue)}`;
+  const amount = (logValue) => value(logValue);
+  const plain = (number) => (number < 1e6 ? number.toLocaleString(undefined, { maximumFractionDigits: 1 }) : value(Math.log10(number)));
+  const format = {
+    bonus: (logValue) => {
+      if (logValue >= 13) return `+${value(logValue + 2)}%`;
+      const percent = (10 ** logValue - 1) * 100;
+      return `${percent < -0.05 ? "-" : "+"}${plain(Math.abs(Math.round(percent * 10) / 10))}%`;
+    },
+    chance: (number) => `${plain(number)}%`,
+    speed: (number) => number.toLocaleString(undefined, { maximumFractionDigits: 2 }),
+    number: (number) => `+${plain(number)}`,
+    gain: (logValue) => `+${value(logValue)}`,
+    multiplier: times,
+  };
+  return { times, amount, format };
+}
 
 // Puts a lineup found by the Lineup EXP Finder into the simulator, ready for when it is opened.
 export function sendToSimulator(found) {
@@ -274,21 +294,7 @@ export function LineupSimulatorView({ colors, getIconUrl, fmt, isMobile }) {
   };
 
   const value = logFormatter(fmt);
-  const times = (logValue) => `×${value(logValue)}`;
-  const amount = (logValue) => value(logValue);
-  const plain = (number) => (number < 1e6 ? number.toLocaleString(undefined, { maximumFractionDigits: 1 }) : value(Math.log10(number)));
-  const format = {
-    bonus: (logValue) => {
-      if (logValue >= 13) return `+${value(logValue + 2)}%`;
-      const percent = (10 ** logValue - 1) * 100;
-      return `${percent < -0.05 ? "-" : "+"}${plain(Math.abs(Math.round(percent * 10) / 10))}%`;
-    },
-    chance: (number) => `${plain(number)}%`,
-    speed: (number) => number.toLocaleString(undefined, { maximumFractionDigits: 2 }),
-    number: (number) => `+${plain(number)}`,
-    gain: (logValue) => `+${value(logValue)}`,
-    multiplier: times,
-  };
+  const { times, amount, format } = statFormats(value);
   const panel = { background: colors.header, border: `1px solid ${colors.border}`, borderRadius: 8 };
   const input = { background: "#0f2640", border: `1px solid ${colors.border}`, borderRadius: 6, color: colors.text, padding: "6px 8px", fontSize: 13, fontFamily: "inherit", outline: "none" };
   const button = { background: colors.accent + "22", border: `1px solid ${colors.accent}66`, borderRadius: 6, color: colors.accent, padding: "6px 12px", cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 700 };

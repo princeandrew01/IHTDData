@@ -9,31 +9,22 @@ import { mapPerkNames } from "./saveImport";
 
 // What can be searched for: the figure to make as big as possible and which of the map's perks serve it.
 export const TARGETS = {
-  exp: { boost: "exp", value: (result) => result.exp.boss, perks: "expPerks", uptime: (result) => result.exp.spellUptime },
-  gold: { boost: "gold", value: (result) => result.gold.boss, perks: "goldPerks", uptime: (result) => result.gold.spellUptime },
+  exp: { stats: "exp", boost: "exp", value: (result) => result.exp.boss, perks: "expPerks", uptime: (result) => result.exp.spellUptime },
+  gold: { stats: "gold", boost: "gold", value: (result) => result.gold.boss, perks: "goldPerks", uptime: (result) => result.gold.spellUptime },
   // The combined skill power of the chosen number of copies of one hero, the best ones if there are more.
   skillPower: { boost: "skillPower", perks: "skillPerks", uptime: () => undefined,
     value: (result, slots, { hero, copies: wanted }) => {
       const powers = result.skillPowers.filter((_, i) => slots[i].heroId === hero).sort((a, b) => b - a);
       return powers.length < wanted ? -Infinity : Math.log10(Math.max(1, powers.slice(0, wanted).reduce((sum, power) => sum + power, 0)));
     } },
-  damage: { boost: "damage", value: (result) => result.damage.hit, perks: "damagePerks", uptime: () => undefined },
-  waveEnergy: { boost: "energy", value: (result) => result.energy.waveDrop, perks: "energyPerks", uptime: () => undefined },
-  mageEnergy: { boost: "energy", value: (result) => result.energy.mageDrop, perks: "energyPerks", uptime: () => undefined },
+  damage: { stats: "damage", boost: "damage", value: (result) => result.damage.hit, perks: "damagePerks", uptime: () => undefined },
+  waveEnergy: { stats: "energy", boost: "energy", value: (result) => result.energy.waveDrop, perks: "energyPerks", uptime: () => undefined },
+  mageEnergy: { stats: "energy", boost: "energy", value: (result) => result.energy.mageDrop, perks: "energyPerks", uptime: () => undefined },
 };
 
 const heroesById = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero]));
 const STEPS = 25000;
 const SPOT_COUNT = 10;
-// What goes into each finder's figure: the stats to list, and the heroes whose skill power also counts.
-const tiers = (name, chance, amount) => ["Super", "Ultra", "Divine"].flatMap((tier) => [chance(tier), amount(tier)]);
-const BREAKDOWNS = {
-  exp: { stats: ["killExp", "rankExp", "bossExp", ...tiers("exp", (tier) => `exp${tier}Chance`, (tier) => `exp${tier}Amount`)], skills: ["archer", "ballista", "veteran"] },
-  gold: { stats: ["killGold", "bossGold", ...tiers("gold", (tier) => `gold${tier}Chance`, (tier) => `gold${tier}Amount`)], skills: ["hunter", "rogue", "sovereign"] },
-  damage: { stats: ["damage", "attSpeed", "critChance", "critDmg", "superCritChance", "superCritDmg", "ultraCritChance", "ultraCritDmg", "critDivineChance", "critDivineDmg"], skills: [] },
-  waveEnergy: { teamOnly: true, stats: ["energyIncome", "energyPct", ...tiers("energy", (tier) => `energy${tier}Chance`, (tier) => `energy${tier}Amount`)], skills: ["arbalest", "captain"] },
-  mageEnergy: { teamOnly: true, stats: ["energyIncome", "energyPct", "powerMageEnergy", ...tiers("energy", (tier) => `energy${tier}Chance`, (tier) => `energy${tier}Amount`)], skills: ["captain"] },
-};
 const MAX_SAME_PERK = 3;
 // The spot perk that pays off on whoever gets the kill, so it is worth putting under the attacker.
 const ATTACKER_PERKS = { gold: "kill_gold", exp: "rank_exp_pct", damage: "damage", skillPower: "skill_power_pct" };
@@ -251,34 +242,22 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
       const index = placed.findIndex((entry) => entry.spot === spot);
       return index >= 0 ? shown[index].perk : "";
     };
-    // What makes the figure up. For skill power: each copy of the hero, copies that match listed once.
-    const { explain } = simulateLineup(shown, heroesById, levels, attacker, heroLevels, true);
+    // For skill power: each copy of the hero, copies that match listed once.
+    const shownResult = simulateLineup(shown, heroesById, levels, attacker, heroLevels, true);
     let breakdown;
-    let sources;
     if (goal === "skillPower") {
       const found = new Map();
       shown.forEach((slot, i) => {
         if (slot.heroId !== hero) return;
-        const entry = explain.skillPower(i);
+        const entry = shownResult.explain.skillPower(i);
         const key = JSON.stringify(entry);
         if (found.has(key)) found.get(key).copies += 1;
         else found.set(key, { ...entry, copies: 1 });
       });
       breakdown = [...found.values()].sort((a, b) => b.total - a.total);
-    } else {
-      const { stats, skills, teamOnly } = BREAKDOWNS[goal];
-      sources = {
-        stats: stats.map((type) => explain.stat(attacker, type, !!teamOnly)).filter((stat) => stat.total !== 0),
-        // The copy with the most skill power is the one whose skill counts.
-        skills: skills.flatMap((id) => {
-          const best = shown.map((slot, i) => (slot.heroId === id ? i : -1)).filter((i) => i >= 0)
-            .sort((a, b) => skillPowers[b] - skillPowers[a])[0];
-          return best === undefined ? [] : [{ heroId: id, ...explain.skillPower(best) }];
-        }),
-      };
     }
     return {
-      sources,
+      stats: target.stats ? shownResult[target.stats] : undefined,
       breakdown,
       usedPerks,
       score,

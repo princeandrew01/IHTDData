@@ -359,14 +359,14 @@ function heroBonuses(levels, rank) {
 const NO_LEVELS = {};
 
 // The milestones and synergies of the given types that reach a hero, the same ones from several copies
-// counted together. teamOnly: only the "all heroes" ones, for stats that don't belong to one hero.
-function listEntries(members, target, types, teamOnly) {
+// counted together.
+function listEntries(members, target, types) {
   const entries = new Map();
   for (const member of members) {
     for (const [kind, bonuses] of [["milestone", member.milestones], ["synergy", member.synergies]]) {
       for (const bonus of bonuses) {
         if (!types.includes(bonus.type)) continue;
-        if (bonus.scope !== "global" && (teamOnly || member !== target)) continue;
+        if (bonus.scope !== "global" && member !== target) continue;
         const level = kind === "milestone" ? bonus.requirement : bonus.synergyLevel;
         const partners = kind === "milestone" ? [] : [bonus.hero1, bonus.hero2, bonus.hero3].filter(Boolean);
         const key = `${member.hero.id}:${kind}:${level}:${bonus.type}:${bonus.value}`;
@@ -380,30 +380,31 @@ function listEntries(members, target, types, teamOnly) {
   return [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([, entry]) => entry);
 }
 
-// Where one stat comes from. Multipliers are given as base-10 logs, the rest as plain numbers.
-function listStat(members, team, index, type, teamOnly) {
-  const target = members[index];
-  const from = (source) => (team[source][type] ?? 0) + (teamOnly ? 0 : target.personal[source][type] ?? 0);
-  const base = type === "critChance" && !teamOnly ? BASE_CRIT_CHANCE[target.hero.id] ?? 0 : 0;
-  return {
-    type,
-    multiplies: !ADDITIVE.test(type),
-    entries: listEntries(members, target, [type], teamOnly),
-    ...Object.fromEntries(SOURCES.map((source) => [source, from(source)])),
-    base,
-    total: SOURCES.reduce((sum, source) => sum + from(source), base),
-  };
+// The order the other sources are listed in.
+const PART_ORDER = ["Upgrade menus", "Map perks", "Attributes", "Ascension", "Spot perks", "Challenges, icons and other account bonuses", "Wave perks", "Spells", "Automation", "Ad boost"];
+
+// What the "upgrades" figure of one stat is made of, as [source, amount], from the running list of additions.
+function listParts(added, owner, type) {
+  const sums = {};
+  for (const entry of added) {
+    if (entry.stat !== type || (entry.owner && entry.owner !== owner)) continue;
+    sums[entry.label] = (sums[entry.label] ?? 0) + entry.amount;
+  }
+  return PART_ORDER.filter((label) => sums[label]).map((label) => [label, sums[label]]);
 }
 
 // Where one hero's skill power comes from. The entries, the other flat amounts, and what multiplies the flat total.
-function listSkillPower(members, team, index, total) {
+function listSkillPower(members, team, added, index, total) {
   const target = members[index];
   const flat = (source) => (team[source].skillPower ?? 0) + (target.personal[source].skillPower ?? 0);
   const percent = SOURCES.reduce((sum, source) => sum + (team[source].skillPowerPct ?? 0) + (target.personal[source].skillPowerPct ?? 0), 0);
+  const stylePercent = (team.style.skillPowerPct ?? 0) + (target.personal.style.skillPowerPct ?? 0);
   return {
-    entries: listEntries(members, target, ["skillPower", "skillPowerPct"], false),
+    parts: listParts(added, target, "skillPower"),
+    multipliers: [["Combat styles", stylePercent], ...listParts(added, target, "skillPowerPct")]
+      .filter(([, amount]) => amount).map(([label, amount]) => [label, 10 ** amount]),
+    entries: listEntries(members, target, ["skillPower", "skillPowerPct"]),
     styles: flat("style"),
-    upgrades: flat("upgrades"),
     flat: SOURCES.reduce((sum, source) => sum + flat(source), 0),
     multiplier: 10 ** percent,
     perk: perkScale(target.slot, "skill_power_pct"),
@@ -417,7 +418,7 @@ function listSkillPower(members, team, index, total) {
 // A Power Mage's energy, in wave incomes, before anything raises it.
 const POWER_MAGE_BASE = 50;
 
-// explain: also give functions that list where a stat, or a slot's skill power, comes from.
+// explain: also give a function that lists where a slot's skill power comes from.
 export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}, explain = false) {
   const team = emptySources();
   const members = slots
@@ -431,10 +432,24 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const account = accountBonuses(levels);
   const accountScale = (stat) => account.filter((bonus) => bonus.stat === stat)
     .reduce((product, bonus) => product * (1 + bonus.amount / 100), 1);
+  // Where each "upgrades" figure comes from, kept only when it is to be listed. owner: the hero it is only for.
+  const added = explain ? [] : null;
+  const tally = (label, stat, amount, owner = null) => {
+    if (added && amount) added.push({ label, stat, amount, owner });
+  };
+  const inUnits = (stat, amount) => (ADDITIVE.test(stat) ? amount : log(Math.max(0, 1 + amount / 100)));
+  const only = (all, test) => Object.fromEntries(Object.entries(all).filter(([key]) => test(key)));
   const isScale = (stat) => stat === "milestoneBonus" || stat === "synergyBonus" || stat.startsWith("synergyTier") || stat === "masteryPower" || stat === "wave"
     || stat.startsWith("wave");
   for (const bonus of account) {
     if (!isScale(bonus.stat)) addBonus(team.upgrades, bonus.stat, bonus.amount);
+  }
+  if (added) {
+    for (const [label, test] of [["Map perks", (key) => key.startsWith("map:")], ["Upgrade menus", (key) => !key.startsWith("map:")]]) {
+      for (const bonus of upgradeBonuses(only(levels, test))) {
+        if (!isScale(bonus.stat)) tally(label, bonus.stat, inUnits(bonus.stat, bonus.amount));
+      }
+    }
   }
   for (const member of members) {
     member.bought = heroBonuses(heroLevels[member.slot.heroId] ?? NO_LEVELS, member.slot.rank);
@@ -442,7 +457,19 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       if (!isScale(bonus.stat)) addBonus((bonus.scope === "global" ? team : member.personal).upgrades, bonus.stat, bonus.amount);
     }
     const perk = perkId(member.slot.perk);
-    if (PERK_STATS[perk]) addBonus(member.personal.upgrades, PERK_STATS[perk], PLACEMENT_PERKS[perk].statAmt * perkLevelOf(member.slot));
+    if (PERK_STATS[perk]) {
+      addBonus(member.personal.upgrades, PERK_STATS[perk], PLACEMENT_PERKS[perk].statAmt * perkLevelOf(member.slot));
+      tally("Spot perks", PERK_STATS[perk], inUnits(PERK_STATS[perk], PLACEMENT_PERKS[perk].statAmt * perkLevelOf(member.slot)), member);
+    }
+    if (added) {
+      const own = heroLevels[member.slot.heroId] ?? NO_LEVELS;
+      const bought = HERO_UPGRADES.filter((upgrade) => member.slot.rank >= upgrade.rankReq);
+      for (const [label, test] of [["Ascension", (key) => key.startsWith("ascension:")], ["Attributes", (key) => !key.startsWith("ascension:")]]) {
+        for (const bonus of upgradeBonuses(only(own, test), bought)) {
+          if (!isScale(bonus.stat)) tally(label, bonus.stat, inUnits(bonus.stat, bonus.amount), bonus.scope === "global" ? null : member);
+        }
+      }
+    }
   }
   const teamMilestoneScale = styleScale(styles, "milestoneBonus", true) * accountScale("milestoneBonus");
   const teamSynergyScale = styleScale(styles, "synergyBonus", true) * accountScale("synergyBonus");
@@ -478,39 +505,50 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   if (waveKillGold) team.upgrades.killGold = (team.upgrades.killGold ?? 0) + waveKillGold;
   const waveEnergyIncome = Math.round(waveEffect * (levels["wave:energyIncome"] ?? 0));
   if (waveEnergyIncome) team.upgrades.energyIncome = (team.upgrades.energyIncome ?? 0) + waveEnergyIncome;
+  tally("Wave perks", "rankExp", waveKillExp);
+  tally("Wave perks", "killGold", waveKillGold);
+  tally("Wave perks", "energyIncome", waveEnergyIncome);
   // Automation and ad boosts for one kind of income, when the levels carry them.
   const boost = levels["boost:group"];
   const adAmount = (levels["boost:ad"] ?? 1) * (levels["boost:ad"] ? 1 + (levels["map:adBonus"] ?? 0) / 100 : 1);
+  const add = (stat, amount, label) => {
+    team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount;
+    tally(label, stat, amount);
+  };
   if (boost && boost !== "skillPower") {
-    const add = (stat, amount) => { team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount; };
     const auto = log(levels["boost:auto"] ?? 1);
     const crit = boost === "damage";
-    add(crit ? "superCritChance" : `${boost}SuperChance`, levels["boost:autoSuperChance"] ?? 0);
-    add(crit ? "superCritDmg" : `${boost}SuperAmount`, log(levels["boost:autoSuperAmount"] ?? 1));
-    add(crit ? "ultraCritChance" : `${boost}UltraChance`, levels["boost:adUltraChance"] ?? 0);
-    add(crit ? "ultraCritDmg" : `${boost}UltraAmount`, log(levels["boost:adUltraAmount"] ?? 1));
+    add(crit ? "superCritChance" : `${boost}SuperChance`, levels["boost:autoSuperChance"] ?? 0, "Automation");
+    add(crit ? "superCritDmg" : `${boost}SuperAmount`, log(levels["boost:autoSuperAmount"] ?? 1), "Automation");
+    add(crit ? "ultraCritChance" : `${boost}UltraChance`, levels["boost:adUltraChance"] ?? 0, "Ad boost");
+    add(crit ? "ultraCritDmg" : `${boost}UltraAmount`, log(levels["boost:adUltraAmount"] ?? 1), "Ad boost");
     // Gold automation raises the wave's base gold and then the kill again.
-    if (boost === "gold") add("killGold", 2 * auto + log(adAmount));
-    if (boost === "exp") add("rankExp", auto + log(adAmount));
-    if (boost === "energy") add("energyPct", auto);
+    if (boost === "gold") { add("killGold", 2 * auto, "Automation"); add("killGold", log(adAmount), "Ad boost"); }
+    if (boost === "exp") { add("rankExp", auto, "Automation"); add("rankExp", log(adAmount), "Ad boost"); }
+    if (boost === "energy") add("energyPct", auto, "Automation");
   }
   // Damage: the automation, ad, spells, wave perks and one-off multipliers.
   if (boost === "damage") {
-    const add = (stat, amount) => { team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount; };
-    add("damage", (levels["damage:account"] ?? 0) + log(levels["boost:auto"] ?? 1) + log(adAmount)
-      + log(1 + 0.15 * waveEffect * (levels["wave:damage"] ?? 0)));
-    for (const stat of ["attSpeed", "critChance", "superCritChance", "ultraCritChance", "superCritDmg", "ultraCritDmg"]) add(stat, levels[`damage:${stat}`] ?? 0);
-    add("critDmg", (levels["damage:critDmg"] ?? 0) + log(1 + 0.15 * waveEffect * (levels["wave:critDmg"] ?? 0)));
-    add("critChance", 5 * waveEffect * (levels["wave:critChance"] ?? 0));
+    const spellDamage = levels["damage:spell"] ?? 0;
+    add("damage", spellDamage, "Spells");
+    add("damage", (levels["damage:account"] ?? 0) - spellDamage, "Challenges, icons and other account bonuses");
+    add("damage", log(levels["boost:auto"] ?? 1), "Automation");
+    add("damage", log(adAmount), "Ad boost");
+    add("damage", log(1 + 0.15 * waveEffect * (levels["wave:damage"] ?? 0)), "Wave perks");
+    for (const stat of ["attSpeed", "critChance", "superCritChance", "ultraCritChance", "critDmg", "superCritDmg", "ultraCritDmg"]) add(stat, levels[`damage:${stat}`] ?? 0, "Spells");
+    add("critDmg", log(1 + 0.15 * waveEffect * (levels["wave:critDmg"] ?? 0)), "Wave perks");
+    add("critChance", 5 * waveEffect * (levels["wave:critChance"] ?? 0), "Wave perks");
   }
   // The energy ad multiplies what is paid out, not the income that skills scale with.
   const energyAd = boost === "energy" ? log(adAmount) : 0;
   const waveSpellCd = 1 - 0.05 * waveEffect * (levels["wave:spellCd"] ?? 0);
   if (waveSpellCd < 1) team.upgrades.spellCooldown = (team.upgrades.spellCooldown ?? 0) + log(Math.max(0.01, waveSpellCd));
-  for (const [stat, amount] of [
-    ["skillPower", (levels["account:skillPower"] ?? 0) + Math.round(waveEffect * (levels["wave:skillPower"] ?? 0)) + (levels["spell:skillPowerFlat"] ?? 0)],
-    ["skillPowerPct", levels["spell:skillPowerPct"] ?? 0],
-  ]) if (amount) team.upgrades[stat] = (team.upgrades[stat] ?? 0) + amount;
+  for (const [stat, amount, label] of [
+    ["skillPower", levels["account:skillPower"], "Challenges, icons and other account bonuses"],
+    ["skillPower", Math.round(waveEffect * (levels["wave:skillPower"] ?? 0)), "Wave perks"],
+    ["skillPower", levels["spell:skillPowerFlat"], "Spells"],
+    ["skillPowerPct", levels["spell:skillPowerPct"], "Spells"],
+  ]) if (amount) add(stat, amount, label);
   const spell = killSpell(teamTotal, "exp");
   const goldSpell = killSpell(teamTotal, "gold");
   const skillPowers = members.map((member) => {
@@ -622,8 +660,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
     skillPowers: heroes.map((hero) => hero.skillPower),
     ...(explain ? {
       explain: {
-        skillPower: (index) => listSkillPower(members, team, index, skillPowers[index]),
-        stat: (index, type, teamOnly) => listStat(members, team, index, type, teamOnly),
+        skillPower: (index) => listSkillPower(members, team, added, index, skillPowers[index]),
       },
     } : {}),
     damage: { ...attackerStats.damage },

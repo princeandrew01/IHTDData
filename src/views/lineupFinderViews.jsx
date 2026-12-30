@@ -9,7 +9,7 @@ import { mapPerkNames } from "../lib/saveImport";
 import { readSave } from "../lib/saveImport";
 import { SaveInstructions } from "./saveInstructions";
 import SearchWorker from "../lib/lineupSearch.worker.js?worker";
-import { logFormatter, sendToSimulator } from "./lineupSimViews";
+import { STAT_GROUPS, logFormatter, sendToSimulator, statFormats } from "./lineupSimViews";
 
 const SEARCH_SECONDS = 120;
 const ALL_MAPS = -1;
@@ -88,36 +88,30 @@ function Counted({ best, goal, profile, finder, colors }) {
   );
 }
 
-const STAT_NAMES = {
-  killExp: "Flat Rank EXP", rankExp: "Rank EXP %", bossExp: "Boss EXP", killGold: "Kill Gold", bossGold: "Boss Gold",
-  damage: "Damage", attSpeed: "Attack Speed", critChance: "Crit Chance", critDmg: "Crit Damage",
-  superCritChance: "Super Crit Chance", superCritDmg: "Super Crit Damage", ultraCritChance: "Ultra Crit Chance", ultraCritDmg: "Ultra Crit Damage",
-  critDivineChance: "Divine Crit Chance", critDivineDmg: "Divine Crit Damage",
-  energyIncome: "Energy Income", energyPct: "Energy %", powerMageEnergy: "Power Mage Energy",
-  ...Object.fromEntries(["exp", "gold", "energy"].flatMap((group) => ["Super", "Ultra", "Divine"].flatMap((tier) => [
-    [`${group}${tier}Chance`, `${tier} ${group === "exp" ? "EXP" : group[0].toUpperCase() + group.slice(1)} Chance`],
-    [`${group}${tier}Amount`, `${tier} ${group === "exp" ? "EXP" : group[0].toUpperCase() + group.slice(1)} Amount`],
-  ]))),
-};
 const nameOf = (id) => heroesById[id]?.name ?? id;
 const rounded = (value) => (Math.round(value * 100) / 100).toLocaleString();
-// A multiplier given as its base-10 log, which can be past what a normal number holds.
-const times = (log) => (log < 6 ? `×${rounded(10 ** log)}` : `×${(10 ** (log - Math.floor(log))).toFixed(2)}e${Math.floor(log)}`);
+
+// A source's name inside a sentence.
+const lower = (label) => label[0].toLowerCase() + label.slice(1);
 
 // Milestones and synergies giving one stat, then the totals.
-function SourceTable({ entries, totals, unit, colors, getIconUrl }) {
+// running: add a column that carries the skill power down the table. totals are then [label, amount, total so far].
+function SourceTable({ entries, totals, unit, running, colors, getIconUrl }) {
   const cell = { padding: "6px 10px", borderBottom: `1px solid ${colors.border}`, fontSize: 14, textAlign: "left" };
   const number = { ...cell, textAlign: "right" };
   const amount = (value, entry) => `+${value.toLocaleString()}${entry.percent ? "%" : unit}`;
   const sorted = [...entries].sort((a, b) => nameOf(a.from).localeCompare(nameOf(b.from)) || a.kind.localeCompare(b.kind) || a.level - b.level);
+  const after = [];
+  if (running) sorted.reduce((sum, entry) => { after.push(sum + (entry.percent ? 0 : entry.value * entry.count)); return after[after.length - 1]; }, 0);
+  const headings = ["Hero", "Source", "Each", "Copies", "Total", ...(running ? ["Running total"] : [])];
   return (
     <div style={{ overflowX: "auto" }}>
       <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
-          <tr>{["Hero", "Source", "Each", "Copies", "Total"].map((label, i) => <th key={label} style={{ ...(i > 1 ? number : cell), color: colors.muted }}>{label}</th>)}</tr>
+          <tr>{headings.map((label, i) => <th key={label} style={{ ...(i > 1 ? number : cell), color: colors.muted }}>{label}</th>)}</tr>
         </thead>
         <tbody>
-          {sorted.map((entry) => (
+          {sorted.map((entry, row) => (
             <tr key={`${entry.from}:${entry.kind}:${entry.level}:${entry.percent}:${entry.value}`}>
               <td style={{ ...cell, fontWeight: 700 }}>
                 <img src={getIconUrl(heroesById[entry.from].heroIcon)} alt="" style={{ width: 24, height: 24, objectFit: "contain", verticalAlign: "middle", marginRight: 8 }} />
@@ -130,12 +124,14 @@ function SourceTable({ entries, totals, unit, colors, getIconUrl }) {
               <td style={number}>{amount(entry.value, entry)}</td>
               <td style={number}>{entry.count}</td>
               <td style={{ ...number, fontWeight: 700 }}>{amount(entry.value * entry.count, entry)}</td>
+              {running ? <td style={number}>{Math.round(after[row]).toLocaleString()}</td> : null}
             </tr>
           ))}
-          {totals.map(([label, figure]) => (
+          {totals.map(([label, figure, total]) => (
             <tr key={label}>
               <td colSpan={4} style={{ ...cell, fontWeight: 700 }}>{label}</td>
               <td style={{ ...number, fontWeight: 700 }}>{figure}</td>
+              {running ? <td style={{ ...number, fontWeight: 700 }}>{total === undefined ? "" : Math.round(total).toLocaleString()}</td> : null}
             </tr>
           ))}
         </tbody>
@@ -144,18 +140,35 @@ function SourceTable({ entries, totals, unit, colors, getIconUrl }) {
   );
 }
 
+// The steps from the flat amounts to the skill power: everything added, then multiplied, with spells last as the
+// game's hero panel leaves them out and only the skill shows them.
 function skillTotals(sources) {
-  const flat = (kind) => sources.entries.filter((entry) => entry.kind === kind && !entry.percent).reduce((sum, entry) => sum + entry.value * entry.count, 0);
-  return [
-    ["From milestones", `+${flat("milestone")}`],
-    ["From synergies", `+${flat("synergy")}`],
-    ["From combat styles", `+${sources.styles}`],
-    ["From upgrades, attributes, spell and account bonuses", `+${sources.upgrades}`],
-    ["Flat total", sources.flat.toLocaleString()],
-    ["All Skill Power % bonuses", `×${sources.multiplier.toFixed(2)}`],
-    ...(sources.perk !== 1 ? [["Spot perk", `×${sources.perk.toFixed(2)}`]] : []),
-    ["Skill power", sources.total.toLocaleString()],
-  ];
+  const spells = "Spells";
+  let running = sources.entries.reduce((sum, entry) => sum + (entry.percent ? 0 : entry.value * entry.count), 0);
+  const rows = [];
+  const add = (label, value) => {
+    running += value;
+    rows.push([label, `+${rounded(value)}`, running]);
+  };
+  if (sources.styles) add("Combat styles", sources.styles);
+  for (const [label, value] of sources.parts) if (label !== spells) add(label, value);
+  rows.push(["Flat total", running.toLocaleString(), running]);
+  const times = (label, value) => {
+    running *= value;
+    rows.push([label, `×${value.toFixed(4).replace(/0{1,2}$/, "")}`, running]);
+  };
+  const flat = running;
+  const multiplier = (name) => sources.multipliers.find(([label]) => label === name)?.[1] ?? 1;
+  for (const [label, value] of sources.multipliers) if (label !== spells && label !== "Map perks") times(`Multiplier: ${lower(label)}`, value);
+  if (sources.perk !== 1) times("Multiplier: spot perk", sources.perk);
+  times("Multiplier: map perks", multiplier("Map perks"));
+  rows.push(["Without spells (what the hero shows)", "", running]);
+  const spellFlat = sources.parts.find(([label]) => label === spells)?.[1] ?? 0;
+  const before = running / flat;
+  running = (flat + spellFlat) * before * multiplier(spells);
+  rows.push(["Spells (added to the flat total, then multiplied)", `+${spellFlat}, ×${multiplier(spells).toFixed(2)}`, running]);
+  rows.push(["With spells (what the skill uses)", "", sources.total]);
+  return rows;
 }
 
 // Where the chosen hero's skill power comes from, milestone by milestone and synergy by synergy.
@@ -166,49 +179,43 @@ function SkillSources({ best, colors, getIconUrl }) {
         Where {nameOf(best.target)}&apos;s skill power comes from
         {best.breakdown.length > 1 ? ` (${sources.copies} ${sources.copies > 1 ? "copies" : "copy"} with ${sources.total.toLocaleString()})` : sources.copies > 1 ? " (each copy)" : ""}
       </div>
-      <SourceTable entries={sources.entries} totals={skillTotals(sources)} unit="" colors={colors} getIconUrl={getIconUrl} />
+      <SourceTable entries={sources.entries} totals={skillTotals(sources)} unit="" running colors={colors} getIconUrl={getIconUrl} />
     </div>
   ));
 }
 
-// The same for the other finders: one section per stat, opened by clicking it.
-function StatSources({ best, colors, getIconUrl }) {
-  const summary = { cursor: "pointer", fontSize: 14, fontWeight: 700, padding: "7px 0", borderBottom: `1px solid ${colors.border}` };
-  const { stats, skills } = best.sources;
-  const figure = (stat, value) => {
-    if (stat.multiplies) return times(value);
-    return `+${rounded(value)}${stat.type.endsWith("Chance") ? "%" : ""}`;
-  };
+// The other finders: their own stat only, listed as the Simulator's stats list shows it.
+function StatList({ best, goal, value, colors }) {
+  const { times, amount, format } = statFormats(value);
+  const group = STAT_GROUPS.find((entry) => entry.key === TARGETS[goal].stats);
+  const result = best.stats;
+  const written = group.amounts ? amount : times;
+  const cell = { padding: "6px 10px", borderBottom: `1px solid ${colors.border}`, fontSize: 14, textAlign: "left" };
+  const strong = { ...cell, fontWeight: 800, color: group.color };
+  const noun = group.total.toLowerCase().replace("exp", "EXP");
+  const rows = [
+    ...(goal === "damage" ? [["hit", "Biggest single hit", times(result.hit), strong]] : []),
+    ["total", group.total, written(group.bossOnly ? result.boss : result.boosted ?? result.average), strong],
+    ...[...(group.skills ?? []), ...group.rows].map(([key, label, type]) => [key, label, result[key] === undefined ? undefined : format[type](result[key]), cell]),
+    ...[
+      [group.bossOnly ? "bossMin" : "min", `Minimum ${noun}`], [group.bossOnly ? "bossMax" : "max", `Maximum ${noun}`],
+      ...(group.boss ? [["bossMin", `Minimum ${group.boss}`], ["boss", `Average ${group.boss}`], ["bossMax", `Maximum ${group.boss}`]] : []),
+    ].map(([key, label]) => [`end:${label}`, label, result[key] === undefined ? undefined : written(result[key]), strong]),
+  ].filter(([, , figure]) => figure !== undefined);
   return (
-    <div>
-      <div style={{ fontSize: 14, fontWeight: 800, color: colors.accent, margin: "12px 0 4px" }}>Where the figures come from (click one to open it)</div>
-      {stats.map((stat) => (
-        <details key={stat.type}>
-          <summary style={summary}>{STAT_NAMES[stat.type]}: {figure(stat, stat.total)}</summary>
-          <SourceTable
-            entries={stat.entries}
-            unit={stat.multiplies || stat.type.endsWith("Chance") ? "%" : ""}
-            totals={[
-              ["From milestones", figure(stat, stat.milestones)],
-              ["From synergies", figure(stat, stat.synergies)],
-              ["From combat styles", figure(stat, stat.style)],
-              ["From upgrades, attributes, spot perks and account bonuses", figure(stat, stat.upgrades)],
-              ...(stat.base ? [["Hero's base", figure(stat, stat.base)]] : []),
-              ["Total", figure(stat, stat.total)],
-            ]}
-            colors={colors}
-            getIconUrl={getIconUrl}
-          />
-        </details>
-      ))}
-      {skills.map((sources) => (
-        <details key={sources.heroId}>
-          <summary style={summary}>{nameOf(sources.heroId)} skill power: {sources.total.toLocaleString()}</summary>
-          <SourceTable entries={sources.entries} totals={skillTotals(sources)} unit="" colors={colors} getIconUrl={getIconUrl} />
-        </details>
-      ))}
-      <div style={{ fontSize: 13, color: colors.muted, marginTop: 6 }}>Tags, auras, hero skills, Skill Mastery and spells are added on top of these.</div>
-    </div>
+    <table style={{ width: "100%", maxWidth: 560, borderCollapse: "collapse", marginTop: 12 }}>
+      <thead>
+        <tr><th colSpan={2} style={{ ...cell, color: group.color, fontWeight: 900 }}>{group.label} stats</th></tr>
+      </thead>
+      <tbody>
+        {rows.map(([key, label, figure, style]) => (
+          <tr key={key}>
+            <td style={style}>{label}</td>
+            <td style={{ ...style, textAlign: "right", fontFamily: "monospace" }}>{figure}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -507,7 +514,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                   </div>
                   <div>
                     {best.breakdown ? <SkillSources best={best} colors={colors} getIconUrl={getIconUrl} /> : null}
-                    {best.sources ? <StatSources best={best} colors={colors} getIconUrl={getIconUrl} /> : null}
+                    {best.stats ? <StatList best={best} goal={goal} value={value} colors={colors} /> : null}
                     <button type="button" style={button} onClick={() => { sendToSimulator({ ...best, goal: TARGETS[goal].perks === "energyPerks" ? "energy" : goal, upgrades: profile.upgrades }); onNavigate("lineupSim"); }}>Open in Simulator</button>
                   </div>
                 </>
