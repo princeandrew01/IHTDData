@@ -142,7 +142,7 @@ const synergyEntries = [
   synergyEntry("map12", "Island Hideout perk: Tier 1+2 (%)", "synergyTier12", 1, 999, true),
   synergyEntry("map34", "Island Hideout perk: Tier 3+4 (%)", "synergyTier34", 1, 999, true),
   synergyEntry("map56", "Snow Fort perk: Tier 5+6 (%)", "synergyTier56", 1, 999, true),
-  synergyEntry("map78", "Snow Fort perk: Tier 7+8 (%)", "synergyTier78", 1, 999, true),
+  synergyEntry("map78", "Snow Fort perk: Tier 7 (%)", "synergyTier78", 1, 999, true),
 ];
 
 // Skill Mastery: the level belongs to a hero, the rest raise what every mastery gives.

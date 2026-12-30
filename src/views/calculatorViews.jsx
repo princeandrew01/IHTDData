@@ -135,7 +135,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     const map = read("mapPerkUpgrades");
     return {
       runemaster: "0", stacks: "0", wpRunes: perk.runes || "0", wpRunes2: "0", wpMastery: perk.mastery || "0",
-      wpTickets: perk.tickets || "0", wpTournament: perk.tournament || "0", wpSynergy: "0", snow: "0",
+      wpTickets: perk.tickets || "0", wpTournament: perk.tournament || "0", snow: "0",
       mapRunes: map.runes || "0", mapMastery: map.mastery || "0", mapUltimus: map.ultimus || "0",
       icon: false, font: false, ...savedInputs.extra,
     };
@@ -201,7 +201,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     localStorage.removeItem(STORAGE_KEY);
   }
 
-  // Sets every upgrade to its limit. Wave and hero synergy % have no fixed limit, so they stay as entered.
+  // Sets every upgrade to its limit. The wave has no fixed limit, so it stays as entered.
   function maxAll() {
     const upgrades = {
       mastery: enemy_hp_scaling.sources[0].maxLevel,
@@ -300,11 +300,11 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
     const mapBoost = (1 + level(extra, "mapRunes", 15) * 0.02) * (1 + level(extra, "mapMastery", 5) * 0.05)
       * (1 + level(extra, "mapUltimus", 15) * 0.02);
     const snowLevel = level(extra, "snow", 5);
-    const wavePerkEffect = (1 + Math.max(0, parseFloat(extra.wpSynergy) || 0) / 100)
-      * (1 + level(extra, "wpRunes", 10) * 0.02) * (1 + level(extra, "wpRunes2", 10) * 0.02)
+    const snowPct = snowLevel > 0 ? (3 + snowLevel) * mapBoost : 0;
+    const wavePerkEffect = (1 + level(extra, "wpRunes", 10) * 0.02) * (1 + level(extra, "wpRunes2", 10) * 0.02)
       * (1 + level(extra, "wpTournament", 10) * 0.02) * (1 + level(extra, "wpTickets", 10) * 0.02)
       * (1 + level(extra, "wpMastery", 5) * 0.05)
-      * (1 + (snowLevel > 0 ? ((3 + snowLevel) / 100) * mapBoost : 0));
+      * (1 + snowPct / 100);
     const wavePerkReduction = 0.05 * wavePerkEffect * level(extra, "stacks", 5);
     const hpMultiplier = (1 - params.research * enemy_hp.sources[0].amtPerLevel)
       * (1 - params.tech * enemy_hp.sources[1].amtPerLevel)
@@ -361,6 +361,7 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
       ehpPct,
       wavePerkPct: wavePerkReduction * 100,
       wavePerkEffect,
+      snowPct,
       skipChance,
     };
   }, [params, extra, runemasterMax, wave_skip.sources, enemy_hp.sources, enemy_hp_scaling.sources]);
@@ -431,11 +432,20 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
         { label: "Mastery", icon: "_mastery_2.png", val: extraInput.wpMastery, set: setField("wpMastery"), max: 5, amtPer: 0.05, isBonus: true },
         { label: "Tickets", icon: "_ticket.png", val: extraInput.wpTickets, set: setField("wpTickets"), max: 10, amtPer: 0.02, isBonus: true },
         { label: "Tournament", icon: "_tournPts.png", val: extraInput.wpTournament, set: setField("wpTournament"), max: 10, amtPer: 0.02, isBonus: true },
-        { label: "Synergy %", icon: "_synergy.png", val: extraInput.wpSynergy, set: setField("wpSynergy") },
-        { label: "Snow Perk", icon: "_starEmpty_0.png", val: extraInput.snow, set: setField("snow"), max: 5 },
-        { label: "Map: Runes", icon: "_rune_2.png", val: extraInput.mapRunes, set: setField("mapRunes"), max: 15, amtPer: 0.02, isBonus: true },
-        { label: "Map: Mastery", icon: "_mastery_2.png", val: extraInput.mapMastery, set: setField("mapMastery"), max: 5, amtPer: 0.05, isBonus: true },
-        { label: "Map: Ultimus", icon: "token_red.png", val: extraInput.mapUltimus, set: setField("mapUltimus"), max: 15, amtPer: 0.02, isBonus: true },
+      ],
+    },
+    {
+      key: "mapPerk",
+      label: "Map Perks (Snow Fort)",
+      badge: "Map",
+      badgeColor: "#c4b5fd",
+      footer: { label: "Wave perk strength from map:", value: `+${result.snowPct.toFixed(2)}%`, color: result.snowPct > 0 ? colors.positive : colors.muted },
+      sources: [
+        { label: "Wave Perk Effect", icon: "_starEmpty_0.png", val: extraInput.snow, set: setField("snow"), max: 5 },
+        { heading: "Map perk boosts" },
+        { label: "Runes", icon: "_rune_2.png", val: extraInput.mapRunes, set: setField("mapRunes"), max: 15, amtPer: 0.02, isBonus: true },
+        { label: "Mastery", icon: "_mastery_2.png", val: extraInput.mapMastery, set: setField("mapMastery"), max: 5, amtPer: 0.05, isBonus: true },
+        { label: "Ultimus", icon: "token_red.png", val: extraInput.mapUltimus, set: setField("mapUltimus"), max: 15, amtPer: 0.02, isBonus: true },
       ],
     },
   ];
@@ -464,6 +474,9 @@ export function EnemyHpView({ colors, fmt, getIconUrl, isMobile }) {
               <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 10, background: `${card.badgeColor}22`, border: `1px solid ${card.badgeColor}55`, color: card.badgeColor }}>{card.badge}</span>
             </div>
             {card.sources.map((source) => {
+              if (source.heading) {
+                return <div key={source.heading} style={{ fontSize: 11, color: colors.muted, textTransform: "uppercase", letterSpacing: "0.06em", margin: "10px 0 7px" }}>{source.heading}</div>;
+              }
               if (source.checkbox) {
                 return (
                   <label key={source.label} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, color: colors.muted, marginBottom: 7, cursor: "pointer" }}>
