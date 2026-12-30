@@ -39,8 +39,8 @@ export const boostLevels = (profile, goal) => {
 // options: profile (from the save), upgrades (account levels), map (0-based), level (milestone level),
 // leveling: "" none, "empty" keep a spot free, or the id of a hero being levelled (no milestones).
 // heroRank: the levelled hero's rank now, if not the save's. fresh: it has just ascended, so it has no
-// attributes or Skill Mastery.
-export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, goal = "exp" }, random = Math.random) {
+// attributes or Skill Mastery. dps: for damage, the id of the hero that must land the hit, "" for any.
+export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, dps, goal = "exp" }, random = Math.random) {
   const { spots } = profile.maps[map];
   const target = TARGETS[goal];
   const mapPerks = profile.maps[map][target.perks];
@@ -73,6 +73,9 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
 
   if (!ids.length) throw new Error("This save has no ranked heroes to build a lineup from.");
 
+  const forced = goal === "damage" ? dps || "" : "";
+  if (forced && !ids.includes(forced)) throw new Error("This save doesn't have that hero ranked.");
+
   const pick = (list) => list[Math.floor(random() * list.length)];
   const randomSpot = () => Math.floor(random() * SPOT_COUNT);
   const styleSeed = (id) => (styles[id].includes("grandMaster") ? "grandMaster" : pick(styles[id]));
@@ -82,6 +85,7 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   const copyOf = (state) => ({ team: state.team.map((member) => ({ ...member })), presets: { ...state.presets }, attacker: state.attacker, rePerk: state.rePerk });
   const place = (state, i, id) => {
     if (fixed(state.team[i]) || copies(state.team, id, i) >= MAX_COPIES) return false;
+    if (forced && i === state.attacker && id !== forced) return false;
     state.team[i] = { id, style: styleSeed(id) };
     return true;
   };
@@ -124,7 +128,8 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   }
   // A hero being levelled only gets EXP through Veteran's share, so those lineups must have a Veteran.
   const needsShare = goal === "exp" && !!leveling && ids.includes("veteran");
-  const score = (state) => (fixed(state.team[state.attacker]) || (needsShare && !state.team.some((member) => member.id === "veteran"))
+  const mayAttack = (member) => !fixed(member) && (!forced || member.id === forced);
+  const score = (state) => (!mayAttack(state.team[state.attacker]) || (needsShare && !state.team.some((member) => member.id === "veteran"))
     ? -Infinity : scoreOf(simulate(state)));
   const scoreOf = ({ result, slots }) => valueOf(result, slots);
 
@@ -158,7 +163,11 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
       team[spot] = { id: "veteran", style: styleSeed("veteran") };
     }
     const chosen = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, pick(presets[hero.id])]));
-    return { team, presets: chosen, attacker: team.findIndex((member) => !fixed(member)), rePerk: attackerPerkLevel > 0 && random() < 0.5 };
+    if (forced && !team.some((member) => member.id === forced)) {
+      const spot = randomSpot();
+      team[spot] = { id: forced, style: styleSeed(forced) };
+    }
+    return { team, presets: chosen, attacker: team.findIndex(mayAttack), rePerk: attackerPerkLevel > 0 && random() < 0.5 };
   }
 
   function change(state) {
@@ -182,7 +191,7 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     else if (roll < 0.70) { if (member.id) next.presets[member.id] = pick(presets[member.id]); }
     else if (roll < 0.85) swap(next, i, randomSpot());
     else if (roll < 0.88) next.rePerk = attackerPerkLevel > 0 && !next.rePerk;
-    else if (!fixed(member)) next.attacker = i;
+    else if (mayAttack(member)) next.attacker = i;
     return next;
   }
 
@@ -207,7 +216,7 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
         for (const style of styles[best.team[i].id] ?? []) { const next = copyOf(best); next.team[i].style = style; attempt(next); }
         for (const preset of presets[best.team[i].id] ?? []) { const next = copyOf(best); next.presets[next.team[i].id] = preset; attempt(next); }
         for (let j = i + 1; j < SPOT_COUNT; j += 1) { const next = copyOf(best); swap(next, i, j); attempt(next); }
-        if (!fixed(best.team[i])) { const next = copyOf(best); next.attacker = i; attempt(next); }
+        if (mayAttack(best.team[i])) { const next = copyOf(best); next.attacker = i; attempt(next); }
       }
     }
     return { state: best, score: top };

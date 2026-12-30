@@ -245,6 +245,8 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
   const [stacks, setStacks] = useState(options.stacks ?? DEFAULT_STACKS);
   const [hero, setHero] = useState(options.hero ?? "archer");
   const [copies, setCopies] = useState(options.copies ?? 1);
+  // The hero that must do the damage; "" picks the best.
+  const [dps, setDps] = useState(options.dps ?? "");
   // Blank means the save's rank, or 0 for a hero that has just ascended.
   const [rankInput, setRankInput] = useState(options.rankInput ?? "");
   const levellingHero = finder.levelling && !!leveling && leveling !== "empty";
@@ -278,8 +280,8 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
   const value = logFormatter(fmt);
 
   useEffect(() => {
-    localStorage.setItem(optionsKey(goal), JSON.stringify({ map, level, leveling, fresh, rankInput, stacks, hero, copies }));
-  }, [goal, map, level, leveling, fresh, rankInput, stacks, hero, copies]);
+    localStorage.setItem(optionsKey(goal), JSON.stringify({ map, level, leveling, fresh, rankInput, stacks, hero, copies, dps }));
+  }, [goal, map, level, leveling, fresh, rankInput, stacks, hero, copies, dps]);
   const importFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -302,7 +304,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
     const started = Date.now();
     setShown(null);
     const maps = map === ALL_MAPS ? mapsData.maps.map((_, number) => number) : [map];
-    setRun({ running: true, seconds: 0, searches: 0, bests: {}, since: {}, maps, map, level, leveling, fresh, rankInput, stacks, hero, copies });
+    setRun({ running: true, seconds: 0, searches: 0, bests: {}, since: {}, maps, map, level, leveling, fresh, rankInput, stacks, hero, copies, dps });
     const count = CPU_MODES[cpu].workers(navigator.hardwareConcurrency || 4);
     workers.current = Array.from({ length: count }, (_, index) => {
       const worker = new SearchWorker();
@@ -317,7 +319,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
       }));
       // No message means the browser never got the search started.
       worker.onerror = (event) => fail(event.message || "The search could not start. Refresh the page (Ctrl + F5) and try again, or try an up to date Chrome, Edge or Firefox.");
-      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, goal, leveling: finder.levelling ? leveling : "", fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined, stacks: goal === "damage" ? stacks : undefined, hero, copies });
+      worker.postMessage({ profile, upgrades: profile.upgrades, maps, first: index, level, goal, leveling: finder.levelling ? leveling : "", fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined, stacks: goal === "damage" ? stacks : undefined, hero, copies, dps: goal === "damage" && profile.heroes[dps]?.rank > 0 ? dps : "" });
       return worker;
     });
     timer.current = setInterval(() => {
@@ -429,6 +431,14 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                   </>
                 ) : null}
                 {goal === "damage" ? (
+                  <label style={muted}>Damage dealer{" "}
+                    <select value={profile.heroes[dps]?.rank > 0 ? dps : ""} disabled={run.running} onChange={(event) => setDps(event.target.value)} style={input}>
+                      <option value="">Best hero</option>
+                      {heroes.filter((entry) => profile.heroes[entry.id]?.rank > 0).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                    </select>
+                  </label>
+                ) : null}
+                {goal === "damage" ? (
                   <label style={muted} title="Kills stacked during a skill, for Gladiator, Peacekeeper and Assassin masteries">Kills stacked{" "}
                     <input type="number" min={0} value={stacks} disabled={run.running} onChange={(event) => setStacks(Math.max(0, Number.parseInt(event.target.value, 10) || 0))} style={{ ...input, width: 90 }} />
                   </label>
@@ -467,7 +477,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
               {best ? (
                 <>
                   <div style={{ fontSize: 14, fontWeight: 800, color: "#19afff" }}>
-                    {goal === "gold" ? "×" : ""}{value(best.score)} {finder.measure}{goal === "skillPower" ? ` ${run.copies > 1 ? `across ${run.copies} copies of` : "on"} ${heroesById[run.hero].name},` : ""} on {mapName(best.map, finder)} at Lv {run.level.toLocaleString()}
+                    {goal === "gold" ? "×" : ""}{value(best.score)} {finder.measure}{goal === "skillPower" ? ` ${run.copies > 1 ? `across ${run.copies} copies of` : "on"} ${heroesById[run.hero].name},` : ""}{goal === "damage" && heroesById[run.dps] ? ` from ${heroesById[run.dps].name}` : ""} on {mapName(best.map, finder)} at Lv {run.level.toLocaleString()}
                   </div>
                   {goal === "exp" && best.team.some((member) => member.leveling || !member.heroId) ? (
                     <div style={{ fontSize: 12, fontWeight: 700 }}>
