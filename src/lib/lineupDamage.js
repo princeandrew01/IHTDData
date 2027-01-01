@@ -15,8 +15,10 @@ const SPEED_CAP = 10;
 export function maxHits(members, levels, crit) {
   const stacks = levels["damage:stacks"] ?? DEFAULT_STACKS;
   // Copies of a hero don't stack an aura or debuff: the one with the most skill power counts.
-  const best = (id, value) => members.filter((member) => member.id === id).reduce((top, member) => Math.max(top, value(member)), -Infinity);
-  const has = (id) => members.some((member) => member.id === id);
+  // A hero marked as not active can't attack, so it never uses its skill.
+  const active = members.filter((member) => member.active !== false);
+  const best = (id, value) => active.filter((member) => member.id === id).reduce((top, member) => Math.max(top, value(member)), -Infinity);
+  const has = (id) => active.some((member) => member.id === id);
   const power = (id) => best(id, (member) => member.skillPower);
   const mastery = (id) => best(id, (member) => member.mastery);
 
@@ -106,6 +108,8 @@ export function maxHits(members, levels, crit) {
     const attacks = member.baseSpeed * speed * 10 ** total("attSpeed");
     const overflow = log(1 + 0.1 * Math.max(0, attacks - SPEED_CAP - member.total("attSpeedMax")));
     // A hero's listed damage over 10 is what it gets from each point of level damage.
-    return (levels["damage:base"] ?? 0) + log(member.baseDamage / 10) + total("damage") + log(skill) + overflow + debuff + crit(total);
+    // top: the biggest hit; base: a hit without the hero's own skill or a crit; total: the stats behind it.
+    const base = (levels["damage:base"] ?? 0) + log(member.baseDamage / 10) + total("damage") + overflow + debuff;
+    return { top: base + log(skill) + crit(total), base, total };
   });
 }

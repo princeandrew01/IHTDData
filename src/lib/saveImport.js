@@ -279,6 +279,7 @@ const MAP_PERKS = {
     { key: "map:superEnergyChance", perk: 41, level: "map6Perks_superEnergyChance", base: 5, per: 1 },
     { key: "map:superEnergyAmount", perk: 42, level: "map6Perks_superEnergyAmount", base: 10, per: 5 },
     { key: "map:mageGolden", perk: 46, level: "map6Perks_powerMageGoldenChance", base: 2, per: 1 },
+    { key: "map:mageSpawns", perk: 44, level: "map6Perks_powerMageSpawns", base: 1, per: 1 },
     { key: "map:spellCooldown", perk: 43, level: "map6Perks_spellCooldown", base: 15, per: 1 },
     { key: "spell:mapInstant", perk: 47, level: "map6Perks_instantSpellChance", base: 2, per: 1 }],
 };
@@ -550,6 +551,18 @@ async function decodeSave(buffer) {
   return JSON.parse(await new Response(stream).text());
 }
 
+// Every attribute and ascension upgrade's name in the save, for working out a hero's points.
+const POINT_FIELDS = {
+  ...ATTRIBUTE_FIELDS, rankRange: "personal:range", rankSkillCooldown: "personal:skillCd", rankTrainerExp: "personal:trainingDummyExp",
+  rankHoarderGold: "personal:goblinHoarderGold", rankUltraBossDmg: "personal:ultraBossDmg",
+};
+const heroPoints = (data) => ({
+  unspent: data.attributePoints_new ?? 0,
+  levels: Object.fromEntries(Object.entries(POINT_FIELDS).map(([field, key]) => [`attribute:${key}`, data[field] ?? 0]).filter(([, level]) => level > 0)),
+  ascensionLevel: data.ascensionLevel ?? 0,
+  highestRank: Math.max(data.rank ?? 0, data.highestRankBeforeAscension ?? 0),
+});
+
 function heroRecord(data) {
   // Index 0 is what the hero is using now, 1-3 are the saved attribute presets.
   const attributes = [0, 1, 2, 3].map((preset) => Object.fromEntries(Object.entries(ATTRIBUTE_FIELDS)
@@ -560,7 +573,7 @@ function heroRecord(data) {
     .filter(([, level]) => level > 0));
   if (data.skillMasteryLevel > 0) ascension["mastery:level"] = data.skillMasteryLevel;
   const presetNames = [1, 2, 3].map((preset) => data[`presetName_p${preset}`] || `Preset ${preset}`);
-  return { rank: data.rank, style: STYLE_NAMES[data.combatStyle] ?? "balanced", attributes, ascension, presetNames };
+  return { rank: data.rank, style: STYLE_NAMES[data.combatStyle] ?? "balanced", attributes, ascension, presetNames, points: heroPoints(data) };
 }
 
 // entries: placed heroes; map: 0-based map number, which picks the placement perks.
@@ -580,6 +593,12 @@ function powerMageAccount(save) {
   return {
     "mage:mult": (1 + 0.05 * level("prestigeProducerEnergy")) * (1 + 0.1 * level("tournProducerEnergy")) * (1 + 0.1 * level("ultimusProducerEnergy"))
       * (save.lbIconTech6 ? 1.15 : 1) * (save.lbIconTickets4 ? 1.1 : 1) * (save.bgChalKillProducers ? 1.5 : 1),
+    // Power Mages one spawn brings, before the map perk and wave perk picks.
+    "mage:spawns": 3 + level("tournProducerSpawns") + level("runeProducerSpawns") + level("ultimusProducerSpawns") + (save.lbIconTourney4 ? 2 : 0),
+    "wave:mageSpawns": level("wavePerkProducerSpawns"),
+    // The automation has its own count, and adds its own golden chance to half of the manual one.
+    "mage:autoCount": save.functionUnlockedProducers ? level("workshopLevelProducerSpawns") : 0,
+    "mage:autoGolden": level("workshopLevelProducerGoldenChance"),
     "mage:golden": level("prestigeGoldenProducerChance") + level("ticketGoldenProducer") + level("ultimusProducerGoldenChance") + level("supTechGoldenProducerChance"),
   };
 }

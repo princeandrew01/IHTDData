@@ -18,6 +18,7 @@ import combatStylesData from "../data/combat_styles.json";
 import mapsData from "../data/maps.json";
 import { HERO_UPGRADES, upgradeBonuses } from "./lineupUpgrades";
 import { maxHits } from "./lineupDamage";
+import { canAttackImmortal } from "./lineupImmortal";
 
 export const MAX_HEROES = 10;
 export const MAX_COPIES = 3;
@@ -417,6 +418,9 @@ function listSkillPower(members, team, added, index, total) {
 // heroLevels: { heroId: attribute and ascension levels by key }, shared by every copy of that hero.
 // A Power Mage's energy, in wave incomes, before anything raises it.
 const POWER_MAGE_BASE = 50;
+// Captain mastery's stack cap, and how many spawns of each kind are counted unless chosen.
+const MAGE_STACKS = 30;
+export const MAGE_SPAWNS = 2;
 
 // explain: also give a function that lists where a slot's skill power comes from.
 export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, heroLevels = {}, explain = false) {
@@ -608,7 +612,22 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
     const baseSpeed = BASE_ATTACK_SPEED[member.hero.id] ?? 1;
     const perSecond = Math.min(baseSpeed * 10 ** totalFor("attSpeed"), ATTACK_SPEED_CAP + totalFor("attSpeedMax"));
     const dps = totalFor("damage") + log(perSecond / baseSpeed);
+    // For the Immortal Boss: attack rate and what shortens or lengthens the hero's skill.
+    const ownAndShared = (...types) => [
+      ...[...member.milestones, ...member.synergies].filter((bonus) => bonus.scope !== "global"),
+      ...(member.style.bonuses ?? []).filter((bonus) => !bonus.isGlobal),
+      ...members.flatMap((other) => [...other.milestones, ...other.synergies].filter((bonus) => bonus.scope === "global")),
+    ].filter((bonus) => types.includes(bonus.type) || types.includes(bonus.statKey));
+    const immortal = boost !== "damage" ? undefined : {
+      perSecond,
+      sp: skillPower,
+      mastery: masteryOf(member),
+      cd: ownAndShared("skillCd", "skillCooldown").reduce((left, bonus) => left * Math.max(0.05, 1 - Math.abs(bonus.amount) / 100), 1),
+      duration: ownAndShared("skillDuration").reduce((sum, bonus) => sum + bonus.amount, 0),
+      instant: ownAndShared("instantSkillChance").reduce((sum, bonus) => sum + bonus.amount, 0),
+    };
     return {
+      immortal,
       heroId: member.hero.id,
       skillPower,
       damage: {
@@ -642,6 +661,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   if (boost === "damage") {
     const hits = maxHits(members.map((member, index) => ({
       id: member.hero.id,
+      active: !levels["immortal:type"] || canAttackImmortal(levels["immortal:type"], member.hero.class),
       skillPower: skillPowers[index],
       mastery: masteryOf(member),
       baseDamage: member.hero.baseStats.damage,
@@ -650,7 +670,12 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
       total: (type) => SOURCES.reduce((sum, source) => sum + (team[source][type] ?? 0) + (member.personal[source][type] ?? 0),
         type === "critChance" ? BASE_CRIT_CHANCE[member.hero.id] ?? 0 : 0),
     })), levels, (total) => tierRange(BONUS_GROUPS.damage, total).top);
-    heroes.forEach((hero, index) => { hero.damage.hit = hits[index]; });
+    heroes.forEach((hero, index) => {
+      hero.damage.hit = hits[index].top;
+      hero.immortal.logDmg = hits[index].base;
+      hero.immortal.steps = tierRange(BONUS_GROUPS.damage, hits[index].total).steps
+        .map((step) => ({ p: Math.min(1, Math.max(0, step.total / 100)), m: step.multiplier }));
+    });
   }
 
   const energy = tierRange(BONUS_GROUPS.energy, teamTotal);
@@ -658,6 +683,7 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   const baseEnergy = log(1 + teamTotal("energyIncome")) + teamTotal("energyPct");
   const result = {
     skillPowers: heroes.map((hero) => hero.skillPower),
+    heroes,
     ...(explain ? {
       explain: {
         skillPower: (index) => listSkillPower(members, team, added, index, skillPowers[index]),
@@ -710,15 +736,51 @@ export function simulateLineup(slots, heroesById, levels = {}, attacker = 0, her
   result.energy.waveDrop = energyAd + logSum([baseEnergy + energy.top, ...(tagMastery ? [log(tagMastery) + energy.top] : []),
     ...(result.energy.perKill === undefined ? [] : [result.energy.perKill])]);
 
-  // The biggest energy one Power Mage can give: a golden one, killed by the attacker inside the Captain's aura.
-  // The game pays Power Mages with the average crit, not a roll.
-  const golden = (levels["mage:golden"] ?? 0) + (levels["map:mageGolden"] ?? 0) > 0;
+  // The energy from a batch of Power Mage spawns, all killed by the attacker inside the Captain's aura during one
+  // use of its skill. The game pays Power Mages with the average crit, not a roll.
+  const goldenChance = Math.min(1, ((levels["mage:golden"] ?? 0) + (levels["map:mageGolden"] ?? 0)) / 100);
   const attackerHero = (slots[attacker] ?? slots[0])?.heroId;
   const killerRank = heroLevels[attackerHero]?.["attribute:personal:powerMageEnergy"] ?? 0;
   const mage = baseEnergy + energy.average + log(POWER_MAGE_BASE) + log(levels["mage:mult"] ?? 1) + log(1 + 0.1 * killerRank)
-    + teamTotal("powerMageEnergy") + log(1 + 0.15 * waveEffect * (levels["wave:mageEnergy"] ?? 0))
-    + log(golden ? 10 : 1) + log(1 + 0.08 * 30 * bestMastery("captain")); // Captain mastery at full stacks
-  const spawned = mage + log(levels["boost:mageAuto"] ?? 1);
-  result.energy.mageDrop = energyAd + (aura === undefined ? spawned : logSum([spawned, aura]));
+    + teamTotal("powerMageEnergy") + log(1 + 0.15 * waveEffect * (levels["wave:mageEnergy"] ?? 0));
+  const perSpawn = (levels["mage:spawns"] ?? 3) + (levels["map:mageSpawns"] ?? 0) + Math.round(3 * waveEffect * (levels["wave:mageSpawns"] ?? 0));
+  const manual = perSpawn * (levels["mage:manualSpawns"] ?? MAGE_SPAWNS);
+  const perAutoSpawn = levels["mage:autoCount"] ?? 0;
+  const automated = perAutoSpawn * (levels["mage:autoSpawns"] ?? MAGE_SPAWNS);
+  const autoGoldenChance = Math.min(1, 0.5 * goldenChance + (levels["mage:autoGolden"] ?? 0) / 100);
+  // Captain mastery: each Mage killed adds a stack for the ones after it, up to the cap.
+  const stackSize = 0.08 * bestMastery("captain");
+  const payout = (stacks, extra) => {
+    const paid = mage + extra + log(1 + stackSize * stacks);
+    return energyAd + (aura === undefined ? paid : logSum([paid, aura]));
+  };
+  // Spawns are killed in turn: manual, automation, manual, automation.
+  const order = [];
+  for (let spawn = 0; spawn * perSpawn < manual || spawn * perAutoSpawn < automated; spawn += 1) {
+    if (spawn * perSpawn < manual) order.push(...Array(perSpawn).fill(false));
+    if (spawn * perAutoSpawn < automated) order.push(...Array(perAutoSpawn).fill(true));
+  }
+  const kills = order.map((auto, index) => ({
+    auto, stacks: Math.min(index, MAGE_STACKS), extra: auto ? log(levels["boost:mageAuto"] ?? 1) : 0,
+  }));
+  // Golden Mages pay ten times. Minimum: none golden. Average: at the golden chance. Maximum: all golden.
+  const goldenBoost = { min: 0, average: log(1 + 9 * goldenChance), max: 1 };
+  const autoGoldenBoost = { ...goldenBoost, average: log(1 + 9 * autoGoldenChance) };
+  const sum = (list) => (list.length ? logSum(list) : undefined);
+  const batch = (wanted) => Object.fromEntries(Object.keys(goldenBoost)
+    .map((key) => [key, sum(kills.filter(wanted).map((kill) => payout(kill.stacks, kill.extra + (kill.auto ? autoGoldenBoost : goldenBoost)[key])))]));
+  // One Mage, normal and golden, to check against the game.
+  const single = (stacks, extra = 0) => ({ normal: payout(stacks, extra), golden: payout(stacks, extra + goldenBoost.max) });
+  const autoExtra = log(levels["boost:mageAuto"] ?? 1);
+  const total = batch(() => true);
+  result.energy.mageDrop = total.average ?? 0;
+  result.energy.mage = {
+    // Every Mage in the order killed, only worked out for the lineup being shown.
+    ...(explain ? { list: kills.map((kill) => ({ auto: kill.auto, ...batch((other) => other === kill) })) } : {}),
+    perSpawn, perAutoSpawn, goldenChance: 100 * goldenChance, autoGoldenChance: 100 * autoGoldenChance, stacking: stackSize > 0,
+    manualCount: manual, autoCount: automated,
+    manual: batch((kill) => !kill.auto), auto: batch((kill) => kill.auto), total,
+    one: { manual: single(0), auto: single(0, autoExtra) }, full: single(MAGE_STACKS),
+  };
   return result;
 }

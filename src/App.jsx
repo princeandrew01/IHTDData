@@ -251,6 +251,7 @@ const NAV_GROUPS = [
       { key: "lineupFinder", label: "EXP Finder", menuIcon: "exp.png" },
       { key: "goldFinder", label: "Gold Finder", menuIcon: "gold.png" },
       { key: "damageFinder", label: "Damage Finder", menuIcon: "_damage.png" },
+      { key: "immortalFinder", label: "Immortal Finder", menuIcon: "_damage.png" },
       { key: "skillPowerFinder", label: "Skill Power Finder", menuIcon: "_skillPower2.png" },
       { key: "waveEnergyFinder", label: "Wave Energy Finder", menuIcon: "_energy.png" },
       { key: "mageEnergyFinder", label: "Power Mage Finder", menuIcon: "energyBoss.png" },
@@ -267,7 +268,7 @@ const LOCAL_ONLY_GROUPS = ["Admin"];
 const ADMIN_ROUTE_KEYS = new Set(["coordFinder"]);
 // Shown on localhost, or anywhere the address has ?experimental=1 (before any #page).
 const EXPERIMENTAL_GROUP = "Experimental";
-const EXPERIMENTAL_ROUTE_KEYS = new Set(["lineupSim", "lineupFinder", "goldFinder", "damageFinder", "skillPowerFinder", "waveEnergyFinder", "mageEnergyFinder"]);
+const EXPERIMENTAL_ROUTE_KEYS = new Set(["lineupSim", "lineupFinder", "goldFinder", "damageFinder", "immortalFinder", "skillPowerFinder", "waveEnergyFinder", "mageEnergyFinder"]);
 const experimentalRequested = () => new URLSearchParams(window.location.search).get("experimental") === "1";
 
 // Sections temporarily taken off the site until they work again. Empty this list to restore them.
@@ -6759,7 +6760,7 @@ export default function App() {
                 onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />
             </Suspense>
           )}
-          {["damage", "skillPower", "waveEnergy", "mageEnergy"].map(goal => activeKey === `${goal}Finder` && showExperimental && (
+          {["damage", "immortal", "skillPower", "waveEnergy", "mageEnergy"].map(goal => activeKey === `${goal}Finder` && showExperimental && (
             <Suspense key={goal} fallback={lazyFallback}>
               <LineupFinderView getIconUrl={getIconUrl} goal={goal} colors={colors} fmt={fmt} isMobile={isMobile}
                 onNavigate={key => { setActiveKey(key); localStorage.setItem("activeKey", key); }} />

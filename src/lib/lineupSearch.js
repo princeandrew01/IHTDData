@@ -3,9 +3,11 @@
 // It tries random changes, keeping worse ones less and less often (simulated annealing), then tries every
 // single change from the best it found. Each run starts somewhere new, so more runs search more widely.
 
+import { immortalScore } from "./lineupImmortal";
 import heroesData from "../data/heroes.json";
 import { COMBAT_STYLES, MAX_COPIES, simulateLineup } from "./lineupSim";
 import { mapPerkNames } from "./saveImport";
+import { standardAscension, standardAttributes, suggestPoints } from "./lineupPoints";
 
 // What can be searched for: the figure to make as big as possible and which of the map's perks serve it.
 export const TARGETS = {
@@ -18,12 +20,22 @@ export const TARGETS = {
       return powers.length < wanted ? -Infinity : Math.log10(Math.max(1, powers.slice(0, wanted).reduce((sum, power) => sum + power, 0)));
     } },
   damage: { stats: "damage", boost: "damage", value: (result) => result.damage.hit, perks: "damagePerks", uptime: () => undefined },
+  immortal: { stats: "damage", boost: "damage", perks: "damagePerks", uptime: () => undefined,
+    value: (result, slots, { immortalType }) => {
+      const { total } = immortalScore(result, slots, heroesById, immortalType);
+      return total > 0 ? Math.log10(total) : -30;
+    } },
   waveEnergy: { stats: "energy", boost: "energy", value: (result) => result.energy.waveDrop, perks: "energyPerks", uptime: () => undefined },
   mageEnergy: { stats: "energy", boost: "energy", value: (result) => result.energy.mageDrop, perks: "energyPerks", uptime: () => undefined },
 };
 
 const heroesById = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero]));
-const STEPS = 25000;
+// One search: a first pass changing one thing at a time, then shakes that change several spots at once. Heroes
+// that only pay off together are rarely reached one change at a time.
+const STEPS = 8000;
+const SHAKES = 40;
+const SHAKE_SPOTS = 5;
+const SHAKE_STEPS = 800;
 const SPOT_COUNT = 10;
 const MAX_SAME_PERK = 3;
 // The spot perk that pays off on whoever gets the kill, so it is worth putting under the attacker.
@@ -40,13 +52,19 @@ export const boostLevels = (profile, goal) => {
 // leveling: "" none, "empty" keep a spot free, or the id of a hero being levelled (no milestones).
 // heroRank: the levelled hero's rank now, if not the save's. fresh: it has just ascended, so it has no
 // attributes or Skill Mastery. dps: for damage, the id of the hero that must land the hit, "" for any.
-export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, dps, goal = "exp" }, random = Math.random) {
+// spawns: for Power Mages, { manual, auto } spawns to add up.
+// goalShare: for gold, how much of the points left after the capped upgrades goes to kill gold rather than damage.
+export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, dps, spawns, goalShare, immortalType = "bronze", first = 0, seed, goal = "exp" }, random = Math.random) {
   const { spots } = profile.maps[map];
   const target = TARGETS[goal];
+  // The Immortal Boss takes the same attribute and ascension builds as damage.
+  const pointsGoal = goal === "immortal" ? "damage" : goal;
   const mapPerks = profile.maps[map][target.perks];
   // Map perks that take up a slot, as opposed to Astral's daily bonuses and the penalties.
   const mapNames = mapPerkNames(map).map((perk) => perk.key);
-  const accountLevels = { ...upgrades, ...mapPerks, ...boostLevels(profile, goal), ...(stacks === undefined ? {} : { "damage:stacks": stacks }) };
+  const accountLevels = { ...upgrades, ...mapPerks, ...boostLevels(profile, goal), ...(stacks === undefined ? {} : { "damage:stacks": stacks }),
+    ...(goal === "immortal" ? { "immortal:type": immortalType } : {}),
+    ...(spawns ? { "mage:manualSpawns": spawns.manual, "mage:autoSpawns": spawns.auto } : {}) };
   const attackerPerk = ATTACKER_PERKS[goal];
   const attackerPerkLevel = profile.maps[map].ownedPerks?.[attackerPerk] ?? 0;
   const reset = (id) => !!fresh && id === leveling;
@@ -56,8 +74,10 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   const milestones = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, hero.milestones.filter((entry) => entry.requirement <= level).length]));
   const styles = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, COMBAT_STYLES.filter((style) => rank(hero.id) >= style.rankReq).map((style) => style.id)]));
   // Attribute presets that differ from each other; 0 is what the hero uses now.
+  // With the save's points known, every hero gets a suggested build in place of its presets.
+  const points = Object.fromEntries(ids.filter((id) => profile.heroes[id]?.points && !reset(id)).map((id) => [id, profile.heroes[id].points]));
   const presets = Object.fromEntries(heroesData.heroes.map((hero) => {
-    if (reset(hero.id)) return [hero.id, [0]];
+    if (reset(hero.id) || points[hero.id]) return [hero.id, [0]];
     const seen = new Set();
     return [hero.id, [0, 1, 2, 3].filter((preset) => {
       const key = JSON.stringify(profile.heroes[hero.id]?.attributes[preset] ?? {});
@@ -67,9 +87,20 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     })];
   }));
   const cache = {};
-  const levelsFor = (id, preset) => (cache[`${id}:${preset}`] ??= reset(id)
+  // Searches take turns judging heroes by a standard ascension build and by how theirs are spent now: each finds
+  // lineups the other misses. Either way the winner then gets its own points suggested.
+  let asSaved = false;
+  let runs = first;
+  const levelsFor = (id, preset) => (cache[`${asSaved}:${id}:${preset}`] ??= reset(id)
     ? { ...profile.heroes[id]?.ascension, "mastery:level": 0 }
-    : { ...profile.heroes[id]?.attributes[preset], ...profile.heroes[id]?.ascension });
+    : points[id] ? {
+      ...standardAttributes(points[id], pointsGoal, goalShare),
+      ...(asSaved ? profile.heroes[id].ascension : {
+        ...standardAscension(points[id], pointsGoal),
+        ...(profile.heroes[id].ascension?.["mastery:level"] === undefined ? {} : { "mastery:level": profile.heroes[id].ascension["mastery:level"] }),
+      }),
+    }
+      : { ...profile.heroes[id]?.attributes[preset], ...profile.heroes[id]?.ascension });
 
   if (!ids.length) throw new Error("This save has no ranked heroes to build a lineup from.");
 
@@ -112,7 +143,7 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     }
     return placed;
   }
-  const valueOf = (result, slots) => target.value(result, slots, { hero, copies: wantedCopies });
+  const valueOf = (result, slots) => target.value(result, slots, { hero, copies: wantedCopies, immortalType });
   if (goal === "skillPower" && !ids.includes(hero)) throw new Error("This save doesn't have that hero ranked.");
 
   function simulate(state) {
@@ -222,8 +253,31 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     return { state: best, score: top };
   }
 
-  function describe({ state, score: total }) {
-    const { placed, slots, perks, heroLevels, attacker, result } = simulate(state);
+  // Several heroes attacking can give the same figure: the one that hits hardest is named, so that every search
+  // that finds a lineup shows it the same way.
+  function settleAttacker({ state, score: found }) {
+    const options = state.team.map((member, index) => index).filter((index) => mayAttack(state.team[index])).map((attacker) => {
+      const tried = simulate({ ...state, attacker });
+      return { attacker, id: state.team[attacker].id, score: valueOf(tried.result, tried.slots), damage: tried.result.damage.average };
+    }).filter((option) => option.score >= found - 1e-9);
+    options.sort((a, b) => (Math.abs(a.damage - b.damage) > 1e-9 ? b.damage - a.damage : a.id.localeCompare(b.id)));
+    return options.length ? { state: { ...state, attacker: options[0].attacker }, score: found } : { state, score: found };
+  }
+
+  function describe({ state, score: found }) {
+    const { placed, slots, perks, heroLevels: standard, attacker, result: before } = simulate(state);
+    // Spend each hero's points for this lineup.
+    const heroLevels = suggestPoints({
+      goal: pointsGoal, points, goalShare, heroLevels: standard, attackerId: slots[attacker].heroId,
+      heroIds: [...new Set(slots.map((slot) => slot.heroId))],
+      score: (levels) => {
+        const tried = simulateLineup(slots, heroesById, accountLevels, attacker, { ...standard, ...levels });
+        return [valueOf(tried, slots), pointsGoal === "damage" ? tried.damage.hit : tried.damage.average];
+      },
+    });
+    for (const id of Object.keys(standard)) heroLevels[id] ??= standard[id];
+    const result = simulateLineup(slots, heroesById, accountLevels, attacker, heroLevels);
+    const total = valueOf(result, slots);
     const valueWith = (levels) => valueOf(simulateLineup(slots, heroesById, levels, attacker, heroLevels), slots);
     // The map perks that change the figure: those whose absence would give a different one. A map only has so
     // many slots, so the ones that add least are left out when there are more.
@@ -268,9 +322,11 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     return {
       stats: target.stats ? shownResult[target.stats] : undefined,
       breakdown,
+      immortal: goal === "immortal" ? immortalScore(shownResult, shown, heroesById, immortalType) : undefined,
       usedPerks,
       score,
       target: goal === "skillPower" ? hero : undefined,
+      suggested: [...new Set(slots.map((slot) => slot.heroId))].filter((id) => points[id]).map((id) => ({ heroId: id, points: points[id], levels: heroLevels[id] })),
       shareChance: result.exp.shareChance,
       spellUptime: target.uptime(result),
       attackerId: slots[attacker].heroId,
@@ -287,13 +343,32 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     };
   }
 
-  function runOnce(steps = STEPS) {
-    let current = start();
+  // Spending points takes a while, so it is only done again for a lineup better than any before.
+  const shownBests = {};
+  // The best result known, from an earlier search or passed in; half the searches start from a shaken copy of it.
+  let elite = seed ?? null;
+
+  // A result's lineup as a state to search from, with the spot perk under the attacker or not, whichever is better.
+  function fromResult({ team: members, attackerSpot }) {
+    const team = Array.from({ length: SPOT_COUNT }, () => ({ id: null }));
+    const chosen = {};
+    for (const member of members) {
+      if (!member.heroId) continue;
+      team[member.spot] = { id: member.heroId, style: member.style, ...(member.leveling ? { leveling: true } : {}) };
+      chosen[member.heroId] = member.preset ?? 0;
+    }
+    const state = { team, presets: chosen, attacker: attackerSpot, rePerk: false };
+    return attackerPerkLevel > 0 && score({ ...state, rePerk: true }) > score(state) ? { ...state, rePerk: true } : state;
+  }
+
+  // Simulated annealing from one state: worse lineups are taken less often as it cools from hot to cold.
+  function anneal(from, steps, hot, cold) {
+    let current = from;
     let currentScore = score(current);
     let best = current;
     let bestScore = currentScore;
     for (let step = 0; step < steps; step += 1) {
-      const temperature = 0.6 * 0.005 ** (step / steps);
+      const temperature = hot * (cold / hot) ** (step / steps);
       const next = change(current);
       const value = score(next);
       if (value > currentScore || random() < Math.exp((value - currentScore) / temperature)) {
@@ -305,7 +380,43 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
         }
       }
     }
-    return describe(polish(best));
+    return { state: best, score: bestScore };
+  }
+
+  // Brings several heroes in at once, often with the partners of their synergies.
+  function shake(state) {
+    const next = copyOf(state);
+    for (let n = 0; n < SHAKE_SPOTS; n += 1) {
+      const id = pick(ids);
+      place(next, randomSpot(), id);
+      if (random() < 0.5) {
+        const synergy = pick(heroesById[id].synergies);
+        for (const partner of [synergy?.hero1, synergy?.hero2, synergy?.hero3]) {
+          if (heroesById[partner] && rank(partner) > 0) place(next, randomSpot(), partner);
+        }
+      }
+    }
+    return next;
+  }
+
+  function runOnce(steps = STEPS, shakes = SHAKES) {
+    // In turns: from scratch judged each way, then from the best lineup judged each way.
+    asSaved = runs % 2 === 1;
+    const again = elite && runs % 4 >= 2;
+    runs += 1;
+    let polished = polish(again ? anneal(shake(fromResult(elite)), steps, 0.15, 0.003).state : anneal(start(), steps, 0.6, 0.003).state);
+    for (let turn = 0; turn < shakes; turn += 1) {
+      const settled = anneal(shake(polished.state), SHAKE_STEPS, 0.08, 0.0032);
+      // Only a lineup close to the best is worth polishing.
+      if (settled.score < polished.score - 0.03) continue;
+      const tried = polish(settled.state);
+      if (tried.score > polished.score + 1e-9) polished = tried;
+    }
+    const shown = shownBests[asSaved];
+    if (!shown || polished.score > shown.found + 1e-9) shownBests[asSaved] = { found: polished.score, result: describe(settleAttacker(polished)) };
+    const { result } = shownBests[asSaved];
+    if (!elite || result.score > elite.score) elite = result;
+    return result;
   }
 
   return { runOnce };
