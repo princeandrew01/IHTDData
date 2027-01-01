@@ -449,6 +449,9 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
   // The hero that must do the damage; "" picks the best.
   const [dps, setDps] = useState(options.dps ?? "");
   const [immortalType, setImmortalType] = useState(options.immortalType ?? "bronze");
+  // Heroes the Immortal lineup must have, each with how many copies.
+  const [musts, setMusts] = useState(options.musts ?? Array.from({ length: 3 }, () => ({ hero: "", copies: 1 })));
+  const setMust = (index, change) => setMusts((now) => now.map((entry, i) => (i === index ? { ...entry, ...change } : entry)));
   // How much of the spare attribute points goes to kill gold rather than damage.
   const [goldShare, setGoldShare] = useState(options.goldShare ?? 1);
   const [spawns, setSpawns] = useState(options.spawns ?? { manual: MAGE_SPAWNS, auto: MAGE_SPAWNS });
@@ -482,13 +485,16 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
   useEffect(() => {
     if (!run.running || !run.maps) return;
     const needed = run.maps.length > 1 ? SETTLED_AFTER.all : SETTLED_AFTER.one;
-    if (run.maps.every((number) => (run.since[number] ?? 0) >= needed)) stop();
+    const settled = run.maps.every((number) => (run.since[number] ?? 0) >= needed);
+    // Out of time, but not before every map has had a search.
+    const timedOut = run.seconds >= SEARCH_SECONDS && run.maps.every((number) => run.since[number] !== undefined);
+    if (settled || timedOut) stop();
   }, [run]);
   const value = logFormatter(fmt);
 
   useEffect(() => {
-    localStorage.setItem(optionsKey(goal), JSON.stringify({ map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType }));
-  }, [goal, map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType]);
+    localStorage.setItem(optionsKey(goal), JSON.stringify({ map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType, musts }));
+  }, [goal, map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType, musts]);
   const importFile = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -512,7 +518,11 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
     setShown(null);
     const maps = map === ALL_MAPS ? mapsData.maps.map((_, number) => number) : [map];
     // Searching again with the same choices keeps what was found and builds on it. (A new save clears it.)
-    const chosen = { map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType };
+    const chosen = { map, level, leveling, fresh, rankInput, stacks, hero, copies, dps, spawns, goldShare, immortalType, musts };
+    const required = {};
+    for (const must of musts) {
+      if (profile.heroes[must.hero]?.rank > 0) required[must.hero] = Math.max(required[must.hero] ?? 0, must.copies);
+    }
     const same = Object.entries(chosen).every(([key, choice]) => JSON.stringify(run[key]) === JSON.stringify(choice));
     const kept = same ? run.bests : {};
     setRun({ running: true, seconds: 0, searches: same ? run.searches : 0, bests: kept, since: {}, maps, ...chosen });
@@ -530,13 +540,12 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
       }));
       // No message means the browser never got the search started.
       worker.onerror = (event) => fail(event.message || "The search could not start. Refresh the page (Ctrl + F5) and try again, or try an up to date Chrome, Edge or Firefox.");
-      worker.postMessage({ seeds: kept, profile, upgrades: profile.upgrades, maps, first: index, level, goal, leveling: finder.levelling ? leveling : "", fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined, stacks: goal === "damage" || goal === "immortal" ? stacks : undefined, hero, copies, dps: goal === "damage" && profile.heroes[dps]?.rank > 0 ? dps : "", spawns: goal === "mageEnergy" ? spawns : undefined, goalShare: goal === "gold" ? goldShare : undefined, immortalType: goal === "immortal" ? immortalType : undefined });
+      worker.postMessage({ seeds: kept, profile, upgrades: profile.upgrades, maps, first: index, step: count, level, goal, leveling: finder.levelling ? leveling : "", fresh: levellingHero && fresh, heroRank: levellingHero ? heroRank : undefined, stacks: goal === "damage" || goal === "immortal" ? stacks : undefined, hero, copies, dps: goal === "damage" && profile.heroes[dps]?.rank > 0 ? dps : "", spawns: goal === "mageEnergy" ? spawns : undefined, goalShare: goal === "gold" ? goldShare : undefined, immortalType: goal === "immortal" ? immortalType : undefined, required: goal === "immortal" ? required : undefined });
       return worker;
     });
     timer.current = setInterval(() => {
       const seconds = Math.floor((Date.now() - started) / 1000);
       setRun((state) => ({ ...state, seconds }));
-      if (seconds >= SEARCH_SECONDS) stop();
     }, 500);
   };
 
@@ -641,6 +650,17 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                     </select>
                   </label>
                 ) : null}
+                {goal === "immortal" ? musts.map((must, index) => (
+                  <label key={index} style={muted}>{index ? "And" : "Must include"}{" "}
+                    <select value={profile.heroes[must.hero]?.rank > 0 ? must.hero : ""} disabled={run.running} onChange={(event) => setMust(index, { hero: event.target.value })} style={input}>
+                      <option value="">Any hero</option>
+                      {heroes.filter((entry) => profile.heroes[entry.id]?.rank > 0).map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+                    </select>{" "}
+                    <select aria-label="Copies" value={must.copies} disabled={run.running || !must.hero} onChange={(event) => setMust(index, { copies: Number(event.target.value) })} style={input}>
+                      {[1, 2, 3].map((number) => <option key={number} value={number}>×{number}</option>)}
+                    </select>
+                  </label>
+                )) : null}
                 {goal === "skillPower" ? (
                   <>
                     <label style={muted}>Hero{" "}
@@ -679,7 +699,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                   ? <button type="button" style={button} onClick={stop}>Stop</button>
                   : <button type="button" style={button} onClick={start} disabled={goal === "mageEnergy" && !spawns.manual && !spawns.auto}>{best ? "Search again" : "Search"}</button>}
               </div>
-              <div style={muted}>Runs in your browser for up to {SEARCH_SECONDS / 60} minutes, ending sooner once it stops finding anything better. Low CPU use is slower. Uses your save: heroes, upgrades, spot perks, wave perks and attribute and ascension points, with every {finder.noun} perk of the map equipped. Spot positions and range aren&apos;t checked{goal === "damage" || goal === "immortal" ? "" : ", and damage isn’t considered"}.</div>
+              <div style={muted}>Runs in your browser for up to {SEARCH_SECONDS / 60} minutes, ending sooner once it stops finding anything better. Comparing all maps carries on until every map has been searched. Low CPU use is slower. Uses your save: heroes, upgrades, spot perks, wave perks and attribute and ascension points, with every {finder.noun} perk of the map equipped. Spot positions and range aren&apos;t checked{goal === "damage" || goal === "immortal" ? "" : ", and damage isn’t considered"}.</div>
               {run.error ? <div role="alert" style={{ fontSize: 12, color: "#ff7070" }}>{run.error}</div> : null}
               {run.running ? (
                 <div>
@@ -761,7 +781,7 @@ export function LineupFinderView({ goal = "exp", colors, getIconUrl, fmt, isMobi
                     {best.breakdown ? <SkillSources best={best} colors={colors} getIconUrl={getIconUrl} /> : null}
                     {goal === "mageEnergy" && profile.upgrades["mage:autoCount"] === undefined ? <div role="alert" style={{ fontSize: 12, color: "#ff7070" }}>Import your save again to count your Power Mage spawn upgrades.</div> : null}
                     {/* The Power Mage list and the energy stats sit side by side, in equal columns. */}
-                    {best.stats?.mage ? (
+                    {goal === "mageEnergy" && best.stats?.mage ? (
                       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 480px), 1fr))", gap: 16, alignItems: "start", margin: "12px 0" }}>
                         <MageSpawns mage={best.stats.mage} value={value} colors={colors} />
                         <StatList best={best} goal={goal} value={value} colors={colors} paired />

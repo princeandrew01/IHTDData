@@ -54,7 +54,7 @@ export const boostLevels = (profile, goal) => {
 // attributes or Skill Mastery. dps: for damage, the id of the hero that must land the hit, "" for any.
 // spawns: for Power Mages, { manual, auto } spawns to add up.
 // goalShare: for gold, how much of the points left after the capped upgrades goes to kill gold rather than damage.
-export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, dps, spawns, goalShare, immortalType = "bronze", first = 0, seed, goal = "exp" }, random = Math.random) {
+export function createSearch({ profile, upgrades, map, level, leveling, fresh, heroRank, stacks, hero, copies: wantedCopies = 1, dps, spawns, goalShare, immortalType = "bronze", required = {}, first = 0, seed, goal = "exp" }, random = Math.random) {
   const { spots } = profile.maps[map];
   const target = TARGETS[goal];
   // The Immortal Boss takes the same attribute and ascension builds as damage.
@@ -116,6 +116,9 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
   const copyOf = (state) => ({ team: state.team.map((member) => ({ ...member })), presets: { ...state.presets }, attacker: state.attacker, rePerk: state.rePerk });
   const place = (state, i, id) => {
     if (fixed(state.team[i]) || copies(state.team, id, i) >= MAX_COPIES) return false;
+    // Never take out a copy of a hero the lineup has to keep.
+    const out = state.team[i].id;
+    if (out !== id && required[out] && copies(state.team, out) <= required[out]) return false;
     if (forced && i === state.attacker && id !== forced) return false;
     state.team[i] = { id, style: styleSeed(id) };
     return true;
@@ -192,6 +195,12 @@ export function createSearch({ profile, upgrades, map, level, leveling, fresh, h
     if (needsShare && !team.some((member) => member.id === "veteran")) {
       const spot = team.findIndex((member) => !fixed(member));
       team[spot] = { id: "veteran", style: styleSeed("veteran") };
+    }
+    // The heroes asked for go in first, over spots that aren't another of them.
+    for (const [id, wanted] of Object.entries(required)) {
+      if (!ids.includes(id)) continue;
+      const open = team.map((_, i) => i).filter((i) => !fixed(team[i]) ? !required[team[i].id] : !team[i].id).sort(() => random() - 0.5);
+      for (const i of open.slice(0, Math.max(0, wanted - team.filter((member) => member.id === id).length))) team[i] = { id, style: styleSeed(id) };
     }
     const chosen = Object.fromEntries(heroesData.heroes.map((hero) => [hero.id, pick(presets[hero.id])]));
     if (forced && !team.some((member) => member.id === forced)) {
